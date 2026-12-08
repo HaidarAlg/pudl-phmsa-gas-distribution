@@ -1,0 +1,17 @@
+rule,table,failing_groups_nightly,failing_groups_after_fix,result_nightly,result_after_fix,years
+Materials add up to the reported total (miles of main),_core_phmsagas__yearly_distribution_by_material,6,6,WARN,WARN,1993-2008
+Materials add up to the reported total (services),_core_phmsagas__yearly_distribution_by_material,8,8,WARN,WARN,1998-2009
+No report kept twice under two report_ids,_core_phmsagas__yearly_distribution_by_material,793,793,WARN,WARN,mostly 1978-1981 and 1997
+No one-year spike in an operator's miles of main,_core_phmsagas__yearly_distribution_by_material,2,2,WARN,WARN,"2007, 2012"
+Miles of main by decade match the total by material (Part B4 vs B1),core_phmsagas__yearly_distribution_by_install_decade,116,116,WARN,WARN,2004-2012
+Services by decade match the total by material (Part B4 vs B1),core_phmsagas__yearly_distribution_by_install_decade,219,219,WARN,WARN,"2004-2012, 2022-2025"
+Miles of main by material and size match the total by material (Part B3 vs B1),_core_phmsagas__yearly_distribution_by_material_and_size,1435,1435,WARN,WARN,1984-2006
+Hazardous leaks do not exceed all leaks (mains),_core_phmsagas__yearly_distribution_leaks,44,44,WARN,WARN,2011-2014
+Hazardous leaks do not exceed all leaks (services),_core_phmsagas__yearly_distribution_leaks,58,58,WARN,WARN,2011-2014
+Unaccounted-for gas fraction between -1 and 1,_core_phmsagas__yearly_distribution_misc,21,21,WARN,WARN,1970-2012
+Excess flow valves installed do not exceed those in the system,_core_phmsagas__yearly_distribution_misc,15,15,WARN,WARN,2010-2014
+operating_state has no padding,_core_phmsagas__yearly_distribution_by_material,85250,0,FAIL,PASS,1994-1997
+operating_state has no padding,_core_phmsagas__yearly_distribution_by_material_and_size,782422,0,FAIL,PASS,1994-1997
+operating_state has no padding,_core_phmsagas__yearly_distribution_leaks,46500,0,FAIL,PASS,1994-1997
+operating_state has no padding,_core_phmsagas__yearly_distribution_misc,7750,0,FAIL,PASS,1994-1997
+operating_state has no padding,_core_phmsagas__yearly_distribution_excavation_damages,0,0,PASS,PASS,none

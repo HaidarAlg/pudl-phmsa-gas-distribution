@@ -1,0 +1,13 @@
+{
+  "material_total_miles": 6,
+  "material_total_services": 8,
+  "duplicate_reports": 793,
+  "mileage_spikes": 2,
+  "decade_vs_material_miles": 116,
+  "decade_vs_material_services": 219,
+  "size_vs_material_miles": 1435,
+  "hazardous_gt_all_mains": 44,
+  "hazardous_gt_all_services": 58,
+  "ufg_fraction_range": 21,
+  "efv_installed_gt_in_system": 15
+}
