@@ -2,3 +2,4 @@
 *.png binary
 *.patch linguist-generated
 analysis/results/** linguist-generated
+*.sql linguist-detectable=true linguist-language=SQL
