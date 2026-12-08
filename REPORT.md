@@ -129,9 +129,121 @@ factors, give 0.127 Tg/yr on the same miles, close to EPA's 0.143; Weller's esti
 5.5 times that: it finds 2.3 times as many leaks and assigns each about 2.4 times as much
 methane.
 
-## 3. Extensions
+## 3. Weller's age-by-material model
 
-### Over time
+The reproduction above uses the paper's published averages per material. The paper's
+actual estimate comes from a Bayesian model of leaks by pipe age and material, propagated
+with its uncertainty. [`weller_model.py`](analysis/weller_model.py) implements it from the
+paper's Supporting Information (SI), and
+[`run_weller_model.py`](analysis/run_weller_model.py) validates it against the paper and
+runs it on PUDL.
+
+### The model
+
+* **Leak rates.** Leak indications per mile follow log(rate) = u + alpha_j + beta_j x age
+  for material j, a Poisson regression fitted with rstanarm to 5,791 surveyed miles in four
+  cities, with a city-by-material random intercept u (SI S3). The paper's posterior means and
+  95% intervals of alpha and beta (SI Table S2) are used as a bivariate normal posterior.
+* **The pipe table.** PHMSA reports miles by material and by decade, never both together, so
+  the table of miles by age and material is sampled uniformly from every table consistent
+  with both margins and the paper's constraints: no bare steel after 1979, no cast iron after
+  1959, no plastic before 1960; plastic's share of each decade rises over time and cast
+  iron's falls; unknown-age miles are ordered plastic <= coated steel <= bare steel <= cast
+  iron (main text section 4). The sampler is hit-and-run, the algorithm of the R package
+  limSolve the paper used, preconditioned so that independent chains agree.
+* **Ages.** Each decade takes the midpoint of its age bin (2010s = 5 years in 2017), pre-1940
+  pipe 80 years, and unknown-age pipe 45 (bare steel), 65 (cast iron), 35 (coated steel) or
+  5 (plastic) years, as in the paper.
+* **Leaks and emissions.** Each draw combines a sampled table, a draw of the regression
+  parameters and of u, Poisson leak counts per cell, and emission factors with the mean and
+  interval of the paper's Table 3 (lognormal, moving together across materials because one
+  bias-correction model drives them all).
+
+Two pieces are not published and are inferred:
+
+* **The alpha-beta correlation** of each material is set so that the model reproduces the
+  paper's per-material 95% intervals of leaks per mile (Table 2): -0.30 (bare steel), -0.54
+  (cast iron), -0.36 (coated steel) and -0.30 (plastic).
+* **The random intercept.** The SI reports its variance as 0.24. Used as a variance (standard
+  deviation 0.49), the model's intervals are 1.5 to 1.8 times as wide as the published ones
+  and its mean about 10% too high. Used as a standard deviation, with one intercept shared by the four
+  materials in each draw, it reproduces them closely. The paper's results are therefore
+  consistent with a standard deviation of 0.24, and that is what this implementation uses.
+
+### Validation against the paper
+
+With the paper's own 2017 margins, the model reproduces its published results (means and
+95% highest posterior density intervals, as in the paper;
+[`weller_model_validation.csv`](analysis/results/weller_model_validation.csv)):
+
+| 2017, paper's inputs | This implementation | Weller et al. (2020) |
+|---|---|---|
+| Bare steel leaks (thousands) | 25.8 (7.8-48.7) | 23.7 (7.9-43.0) |
+| Cast iron | 24.5 (9.7-42.1) | 25.2 (9.9-43.5) |
+| Coated steel | 298.7 (110.0-528.8) | 296.0 (111.0-513.5) |
+| Plastic | 318.6 (127.9-553.4) | 314.1 (122.8-547.0) |
+| Total leaks | 667.5 (318.1-1,082.2) | 659.1 (310.0-1,061.1) |
+| Leaks per mile | 0.515 (0.245-0.835) | 0.51 (0.24-0.82) |
+| **Methane, Tg/yr** | **0.706 (0.245-1.294)** | **0.69 (0.25-1.23)** |
+
+![Model validation](figures/model_validation_2017.png)
+
+The paper's uncertainty analysis (SI Table S5), which fixes one input at a time at its mean,
+is reproduced as well ([`weller_model_uncertainty.csv`](analysis/results/weller_model_uncertainty.csv)):
+
+| Fixed input | This implementation, Tg/yr | Weller et al. SI Table S5 |
+|---|---|---|
+| None | 0.706 (0.245-1.294) | 0.692 (0.250-1.233) |
+| Pipe table | 0.705 (0.236-1.284) | 0.690 (0.250-1.229) |
+| Activity factors | 0.658 (0.343-1.007) | 0.658 (0.278-1.117) |
+| Emission factors | 0.706 (0.336-1.145) | 0.692 (0.326-1.116) |
+
+As in the paper, the pipe table contributes almost nothing to the uncertainty and the
+emission factors the most. The sampled table matches the paper's (SI Tables S3 and S4) in 26
+of its 27 cells: the median ratio of the spread across sampled tables to the paper's is 0.98
+([`weller_model_table_check.csv`](analysis/results/weller_model_table_check.csv)). The
+exception is bare steel installed in the 1970s, which the paper puts at 492 +- 284 miles
+where a uniform sample of its stated constraints gives about 5,100 +- 4,100. The paper's
+value looks like an unconverged chain near limSolve's starting point; the difference, about
+4,600 miles, is 0.4% of all mains.
+
+### On PUDL's data
+
+With PUDL's 2017 margins, the model gives **0.702 Tg CH4/yr (95% interval 0.241-1.283)** and
+664,000 leaks (317,000-1,077,000), 0.51 leaks per mile
+([`weller_model_2017_pudl.csv`](analysis/results/weller_model_2017_pudl.csv)):
+
+| Material | Miles | Leaks (thousands) | Leaks per mile | Tg CH4/yr |
+|---|---:|---:|---:|---:|
+| Plastic | 739,235 | 317.6 (129.2-553.9) | 0.43 | 0.339 |
+| Coated steel | 485,911 | 296.1 (108.5-523.3) | 0.61 | 0.311 |
+| Bare steel | 47,036 | 25.6 (8.0-48.5) | 0.55 | 0.030 |
+| Cast iron | 25,030 | 24.2 (9.7-41.8) | 0.97 | 0.022 |
+| **Total** | **1,297,212** | **663.6 (317.4-1,076.9)** | **0.51** | **0.702 (0.241-1.283)** |
+
+PUDL's larger share of unknown-age pipe and smaller share of pre-1940 pipe in 2017 (section 2)
+nearly cancel out in the total.
+
+### 2004-2025, with pipe that ages
+
+![Model series](figures/model_series.png)
+
+Applied to each year from 2004, with every decade's pipe a year older each year, the model
+gives 0.58 Tg/yr in 2004, 0.70 in 2017 and 0.78 in 2025
+([`weller_model_series.csv`](analysis/results/weller_model_series.csv)). Replacing cast iron
+and bare steel lowers the estimate, but the model's exponential age effect on the remaining
+pipe and the growth of total mileage outweigh it. This is a property of the paper's model,
+whose leak rates are fixed at their 2017 survey values: it has no term for better leak
+detection, repair or materials over time, which is a plausible reason why leaks reported
+repaired to PHMSA fall over the same years. The series orders unknown-age pipe by its share
+of each material, not in miles: from 2018 the paper's ordering in miles has no solution,
+because unknown-age pipe exceeds four times the shrinking cast iron total. On 2017 the two
+orderings give 0.702 and 0.700 Tg/yr
+([`weller_model_sensitivity.csv`](analysis/results/weller_model_sensitivity.csv)).
+
+## 4. Extensions
+
+### Over time, with material-only factors
 
 ![Leaks over time](figures/leaks_series.png)
 
@@ -140,9 +252,8 @@ because total miles grow, mostly plastic, which the paper's factors give 0.43 le
 Over the same period, leaks on mains repaired and reported to PHMSA fall from 262,000 to
 93,000, and cast iron and bare steel fall from 21.9% of miles to 3.3%. The two series measure
 different things (leaks present versus leaks eliminated during the year), but together they
-show the limit of material-only factors: the paper's age model would give newer plastic far
-fewer leaks than the 2017 average plastic pipe, so the rising line is an illustration, not
-an estimate.
+show that leak rates fixed at one survey year cannot track how the system changes. The age
+model of section 3 also rises.
 
 ### By state, 2017
 
@@ -169,12 +280,12 @@ A naive national sum that keeps the duplicate reports overstates 1997 emissions 
 ([`duplicate_impact.csv`](analysis/results/duplicate_impact.csv)). 2017 has no duplicates, so
 the reproduction is unaffected.
 
-## 4. Limits
+## 5. Limits
 
-* The reproduction uses the paper's published material-level factors, not its age model,
-  whose parameters are in its Supporting Information. For 2017 it checks the activity data
-  and the arithmetic; for other years and for states it assumes 2017's age mix within each
-  material.
+* Section 2 uses the paper's material-level factors; section 3 implements its age model from
+  the published posterior summaries, not the posterior draws, so the correlation of each
+  material's intercept and slope is calibrated rather than known, and the spread of the
+  random intercept is inferred from the paper's results (section 3).
 * Weller's leak rates come from surveys of four cities. Applying them nationally, as the
   paper does, inherits that limitation.
 * The EPA figure is the 2017 inventory value cited by Weller et al., not recomputed here.

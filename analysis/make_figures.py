@@ -91,11 +91,76 @@ def leaks_series() -> None:
     plt.close(fig)
 
 
+def model_validation() -> None:
+    """Leaks by material: the age-by-material model on the paper's inputs vs Table 2."""
+    df = pd.read_csv(RESULTS / "weller_model_validation.csv")
+    df = df[df["quantity"] == "leaks_thousands"].reset_index(drop=True)
+    labels = {"bare_steel": "Bare steel", "cast_iron": "Cast iron",
+              "coated_steel": "Coated steel", "plastic": "Plastic", "total": "Total"}
+    fig, ax = plt.subplots(figsize=(8, 3.8), dpi=150)
+    for i, r in df.iterrows():
+        for offset, (prefix, color, name) in zip(
+            (-0.15, 0.15),
+            [("paper", ORANGE, "Weller et al. (2020), Table 2"),
+             ("this_model", BLUE, "This implementation, paper's inputs")],
+            strict=True,
+        ):
+            ax.plot([r[f"{prefix}_lo"], r[f"{prefix}_hi"]], [i + offset] * 2, color=color,
+                    linewidth=2, label=name if i == 0 else None)
+            ax.plot(r[prefix], i + offset, "o", color=color, markersize=6)
+    ax.set_yticks(range(len(df)), [labels[m] for m in df["material"]], fontsize=9, color=INK)
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xticks([5, 10, 20, 50, 100, 200, 500, 1000], ["5", "10", "20", "50", "100", "200",
+                                                         "500", "1,000"])
+    ax.set_xlabel("Leaks on mains, thousands (mean and 95% HPD interval, log scale)",
+                  fontsize=9, color=MUTED)
+    ax.grid(axis="x", color=GRID)
+    ax.legend(frameon=False, fontsize=8.5, loc="upper right", labelcolor=INK)
+    style(ax)
+    ax.set_title("Reproducing the paper's age-by-material model, 2017", loc="left",
+                 fontsize=11, color=INK)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "model_validation_2017.png")
+    plt.close(fig)
+
+
+def model_series() -> None:
+    """National emissions 2004-2025 from the age-by-material model, with its interval."""
+    df = pd.read_csv(RESULTS / "weller_model_series.csv")
+    df = df[df["material"] == "total"]
+    flat = pd.read_csv(RESULTS / "national_series.csv")
+    flat = flat[flat["report_year"] >= 2004]
+    fig, ax = plt.subplots(figsize=(8, 3.8), dpi=150)
+    ax.fill_between(df["report_year"], df["emissions_tg_lo"], df["emissions_tg_hi"],
+                    color=BLUE, alpha=0.15, linewidth=0, label="95% HPD interval")
+    ax.plot(df["report_year"], df["emissions_tg"], color=BLUE, linewidth=2,
+            label="Age-by-material model (pipe ages each year)")
+    ax.plot(flat["report_year"], flat["emissions_tg_per_year"], color=ORANGE, linewidth=2,
+            label="Material-only 2017 factors")
+    last = df.iloc[-1]
+    ax.text(last["report_year"] + 0.3, last["emissions_tg"], f"{last['emissions_tg']:.2f}",
+            va="center", fontsize=9, color=INK)
+    ax.set_ylim(0, 1.6)
+    ax.set_xlim(df["report_year"].min(), df["report_year"].max() + 2)
+    ax.set_ylabel("Tg CH4 per year", fontsize=9, color=MUTED)
+    ax.grid(axis="y", color=GRID)
+    ax.legend(frameon=False, fontsize=8.5, loc="upper left", labelcolor=INK)
+    style(ax)
+    ax.set_title("Methane from US distribution mains, 2004-2025", loc="left", fontsize=11,
+                 color=INK)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "model_series.png")
+    plt.close(fig)
+
+
 def main() -> None:
     """Draw every figure."""
     FIGURES.mkdir(exist_ok=True)
     national_estimates()
     leaks_series()
+    model_validation()
+    model_series()
     print("wrote", sorted(p.name for p in FIGURES.glob("*.png")))
 
 

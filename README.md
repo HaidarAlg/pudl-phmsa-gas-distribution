@@ -29,11 +29,20 @@ and that no report is counted twice. They found:
 distribution mains, against the paper's 0.69 Tg/yr; 2017 miles of main match the paper's
 Table 1 to 0.09%.
 
+**The paper's statistical model.** The paper's estimate comes from a Bayesian model of leaks
+by pipe age and material, applied to sampled tables of miles by age and material, with
+uncertainty propagated to the total. [`weller_model.py`](analysis/weller_model.py) implements
+it from the paper's Supporting Information. With the paper's own inputs it reproduces the
+published 0.69 Tg/yr (95% interval 0.25-1.23) as 0.706 (0.245-1.294), and the paper's
+per-material results and uncertainty analysis. On PUDL's 2017 data it gives **0.702 Tg/yr
+(0.241-1.283)**, and 0.58 Tg/yr in 2004 rising to 0.78 in 2025 as the pipe ages.
+
 | 2017 | This reproduction | Weller et al. |
 |---|---|---|
 | Miles of main | 1,297,212 | 1,296,100 |
 | Leaks on mains | 663,300 | 659,100 (Table 2) |
 | Methane, Tg/yr | 0.702 | 0.69 (95% CI 0.25-1.23) |
+| Age-by-material model, 95% interval | 0.702 (0.241-1.283) | 0.69 (0.25-1.23) |
 | Same miles with Lamb (2015) factors | 0.127 | EPA inventory: 0.143 |
 
 ## The contribution to PUDL
@@ -55,6 +64,9 @@ patches, the new generic tests and their unit tests, and the pull request descri
 analysis/
   weller_2020_reproduction.sql   the reproduction, in DuckDB SQL
   run_reproduction.py            runs it and writes results/*.csv
+  weller_model.py                the paper's age-by-material Bayesian model
+  weller_model_activity.sql      PUDL's material and decade margins for the model
+  run_weller_model.py            validates the model against the paper, then runs it on PUDL
   make_figures.py                draws figures/*.png
   results/                       result tables, including dbt_findings.csv
 figures/                         figures used in REPORT.md
@@ -73,9 +85,10 @@ scripts/
 Python 3.12, then:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt   # includes numpy and scipy for the model
 python scripts/download_pudl_phmsa.py              # -> data/parquet (about 16 MB)
 python analysis/run_reproduction.py data/parquet   # -> analysis/results
+python analysis/run_weller_model.py data/parquet   # -> analysis/results/weller_model_*
 python analysis/make_figures.py                    # -> figures
 ```
 
