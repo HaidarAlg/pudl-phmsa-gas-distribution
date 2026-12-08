@@ -1,0 +1,774 @@
+From b1d2ec6bf587d75398aab2965b86ec1ce674e97a Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 22:31:16 +0000
+Subject: [PATCH 1/3] Add four generic dbt tests for cross-table and
+ time-series checks
+
+expect_grouped_sum_matches_reference checks that two tables agree on a
+grouped total. expect_no_duplicate_value_records finds the same report
+kept under two ids. expect_no_single_period_spikes finds one-period
+spikes that revert. expect_category_value_not_exceeding checks that a
+subset category never exceeds its superset. Each has a dbt unit test.
+---
+ .../expect_category_value_not_exceeding.sql   |  49 ++++++
+ .../expect_grouped_sum_matches_reference.sql  |  91 ++++++++++++
+ .../expect_no_duplicate_value_records.sql     |  39 +++++
+ .../expect_no_single_period_spikes.sql        |  87 +++++++++++
+ dbt/tests/data_tests/generic_tests/schema.yml | 139 ++++++++++++++++++
+ .../test_category_value_not_exceeding.sql     |  65 ++++++++
+ .../test_grouped_sum_matches_reference.sql    |  88 +++++++++++
+ .../test_no_duplicate_value_records.sql       |  70 +++++++++
+ .../test_no_single_period_spikes.sql          |  56 +++++++
+ 9 files changed, 684 insertions(+)
+ create mode 100644 dbt/tests/data_tests/generic_tests/expect_category_value_not_exceeding.sql
+ create mode 100644 dbt/tests/data_tests/generic_tests/expect_grouped_sum_matches_reference.sql
+ create mode 100644 dbt/tests/data_tests/generic_tests/expect_no_duplicate_value_records.sql
+ create mode 100644 dbt/tests/data_tests/generic_tests/expect_no_single_period_spikes.sql
+ create mode 100644 dbt/tests/unit_tests/test_category_value_not_exceeding.sql
+ create mode 100644 dbt/tests/unit_tests/test_grouped_sum_matches_reference.sql
+ create mode 100644 dbt/tests/unit_tests/test_no_duplicate_value_records.sql
+ create mode 100644 dbt/tests/unit_tests/test_no_single_period_spikes.sql
+
+diff --git a/dbt/tests/data_tests/generic_tests/expect_category_value_not_exceeding.sql b/dbt/tests/data_tests/generic_tests/expect_category_value_not_exceeding.sql
+new file mode 100644
+index 0000000..4037721
+--- /dev/null
++++ b/dbt/tests/data_tests/generic_tests/expect_category_value_not_exceeding.sql
+@@ -0,0 +1,49 @@
++-- Generic test: expect_category_value_not_exceeding
++--
++-- In a long (tidy) table where a categorical column labels what each record counts,
++-- checks that the value for a subset category never exceeds the value for the
++-- category that contains it, within each group.
++--
++-- Use case: PHMSA gas distribution leaks are reported as all leaks and as hazardous
++-- leaks, by cause. Hazardous leaks are a subset of all leaks, so for any report and
++-- cause the hazardous count cannot be larger than the total count.
++--
++-- value_column is summed within each group and category. Groups where either category
++-- is missing or NULL are not checked.
++--
++-- Returns one row per failing group, with both values and the excess.
++
++{% test expect_category_value_not_exceeding(
++    model,
++    group_by_columns,
++    category_column,
++    subset_label,
++    superset_label,
++    value_column,
++    row_condition=None
++) %}
++
++WITH pivoted AS (
++    SELECT
++        {{ group_by_columns | join(', ') }},
++        SUM({{ value_column }}) FILTER (
++            WHERE {{ category_column }} = '{{ subset_label }}'
++        ) AS subset_value,
++        SUM({{ value_column }}) FILTER (
++            WHERE {{ category_column }} = '{{ superset_label }}'
++        ) AS superset_value
++    FROM {{ model }}
++    WHERE {{ category_column }} IN ('{{ subset_label }}', '{{ superset_label }}')
++    {% if row_condition %}
++        AND ({{ row_condition }})
++    {% endif %}
++    GROUP BY {{ group_by_columns | join(', ') }}
++)
++
++SELECT
++    *,
++    subset_value - superset_value AS excess
++FROM pivoted
++WHERE subset_value > superset_value
++
++{% endtest %}
+diff --git a/dbt/tests/data_tests/generic_tests/expect_grouped_sum_matches_reference.sql b/dbt/tests/data_tests/generic_tests/expect_grouped_sum_matches_reference.sql
+new file mode 100644
+index 0000000..a9fe83f
+--- /dev/null
++++ b/dbt/tests/data_tests/generic_tests/expect_grouped_sum_matches_reference.sql
+@@ -0,0 +1,91 @@
++-- Generic test: expect_grouped_sum_matches_reference
++--
++-- Checks that two tables which describe the same quantity agree with each other.
++-- The model's value column is summed within each group of join_columns, and so is the
++-- reference table's value column; the sums are then compared group by group.
++--
++-- Use case: the same total is reported in more than one part of a form and lands in
++-- different PUDL tables (e.g. PHMSA gas distribution miles of main, reported once by
++-- material in Part B1 and again by decade of installation in Part B4). Each table can
++-- be internally consistent while disagreeing with the other.
++--
++-- A group fails when the absolute difference between the two sums is greater than
++-- BOTH atol and rtol times the larger of the two sums, so small rounding differences on
++-- small systems and proportionally small differences on large systems both pass.
++-- With require_reference_match, a model group with no matching reference group also
++-- fails. Join columns are compared with IS NOT DISTINCT FROM, so NULL keys match NULL.
++--
++-- Returns one row per failing group, with both sums, their difference and why it failed.
++
++{% test expect_grouped_sum_matches_reference(
++    model,
++    join_columns,
++    value_column,
++    reference_table_name,
++    reference_value_column=None,
++    row_condition=None,
++    reference_row_condition=None,
++    atol=1.0,
++    rtol=0.01,
++    require_reference_match=False
++) %}
++
++{%- set reference_value = reference_value_column if reference_value_column else value_column -%}
++
++WITH model_sums AS (
++    SELECT
++        {{ join_columns | join(', ') }},
++        SUM({{ value_column }}) AS model_value
++    FROM {{ model }}
++    {% if row_condition %}
++    WHERE {{ row_condition }}
++    {% endif %}
++    GROUP BY {{ join_columns | join(', ') }}
++),
++
++reference_sums AS (
++    SELECT
++        {{ join_columns | join(', ') }},
++        SUM({{ reference_value }}) AS reference_value,
++        TRUE AS has_reference
++    FROM {{ reference_table_name }}
++    {% if reference_row_condition %}
++    WHERE {{ reference_row_condition }}
++    {% endif %}
++    GROUP BY {{ join_columns | join(', ') }}
++),
++
++compared AS (
++    SELECT
++        model_sums.*,
++        reference_sums.reference_value,
++        COALESCE(reference_sums.has_reference, FALSE) AS has_reference,
++        model_sums.model_value - reference_sums.reference_value AS difference,
++        GREATEST(
++            {{ atol }},
++            {{ rtol }} * GREATEST(
++                ABS(model_sums.model_value), ABS(reference_sums.reference_value)
++            )
++        ) AS tolerance
++    FROM model_sums
++    LEFT JOIN reference_sums ON
++        {% for col in join_columns -%}
++        model_sums.{{ col }} IS NOT DISTINCT FROM reference_sums.{{ col }}
++        {%- if not loop.last %} AND {% endif %}
++        {% endfor %}
++)
++
++SELECT
++    *,
++    CASE
++        WHEN NOT has_reference THEN 'missing_reference_group'
++        ELSE 'sums_differ'
++    END AS failure_type
++FROM compared
++WHERE
++    ABS(difference) > tolerance
++    {% if require_reference_match %}
++    OR NOT has_reference
++    {% endif %}
++
++{% endtest %}
+diff --git a/dbt/tests/data_tests/generic_tests/expect_no_duplicate_value_records.sql b/dbt/tests/data_tests/generic_tests/expect_no_duplicate_value_records.sql
+new file mode 100644
+index 0000000..abcb5a5
+--- /dev/null
++++ b/dbt/tests/data_tests/generic_tests/expect_no_duplicate_value_records.sql
+@@ -0,0 +1,39 @@
++-- Generic test: expect_no_duplicate_value_records
++--
++-- Finds records that are probably the same report entered twice: within a group
++-- (e.g. one operator, state and year), two or more distinct record ids (e.g. report_id)
++-- carry exactly the same values in every one of value_columns.
++--
++-- Use case: a primary key test cannot catch this kind of duplicate, because the two
++-- records have different ids. In PHMSA gas distribution data, an initial filing and a
++-- supplemental filing for the same operator, state and year are sometimes both kept,
++-- which double-counts the system when the table is summed.
++--
++-- NULLs in group_by_columns and value_columns are treated as equal to each other, as in
++-- GROUP BY. Use row_condition to leave out records whose values are trivially equal,
++-- such as all zeros.
++--
++-- Returns one row per duplicated group of values, with the number of distinct ids and
++-- the list of ids that share those values.
++
++{% test expect_no_duplicate_value_records(
++    model,
++    group_by_columns,
++    value_columns,
++    id_column,
++    row_condition=None
++) %}
++
++SELECT
++    {{ group_by_columns | join(', ') }},
++    {{ value_columns | join(', ') }},
++    COUNT(DISTINCT {{ id_column }}) AS num_ids_with_same_values,
++    LIST(DISTINCT {{ id_column }} ORDER BY {{ id_column }}) AS ids_with_same_values
++FROM {{ model }}
++{% if row_condition %}
++WHERE {{ row_condition }}
++{% endif %}
++GROUP BY {{ group_by_columns | join(', ') }}, {{ value_columns | join(', ') }}
++HAVING COUNT(DISTINCT {{ id_column }}) > 1
++
++{% endtest %}
+diff --git a/dbt/tests/data_tests/generic_tests/expect_no_single_period_spikes.sql b/dbt/tests/data_tests/generic_tests/expect_no_single_period_spikes.sql
+new file mode 100644
+index 0000000..c5ab01a
+--- /dev/null
++++ b/dbt/tests/data_tests/generic_tests/expect_no_single_period_spikes.sql
+@@ -0,0 +1,87 @@
++-- Generic test: expect_no_single_period_spikes
++--
++-- Finds one-period spikes or dips in an entity's time series: a value that differs from
++-- BOTH the previous and the next period by more than max_ratio, in the same direction,
++-- while the previous and next periods agree with each other to within max_ratio.
++--
++-- Use case: physical stocks such as miles of pipeline main change slowly, so a value
++-- that jumps by an order of magnitude for a single year and then returns is almost
++-- always a typo, a unit error or a report filed against the wrong entity. A plain
++-- year-over-year change test also flags real step changes (acquisitions, divestitures,
++-- systems split into several reports), which this test deliberately ignores.
++--
++-- value_column is summed within each entity and period first, so several records per
++-- entity and period (e.g. one per commodity) are combined. Only periods whose previous
++-- and next periods are both present (period - 1 and period + 1) are checked. The ratio
++-- of two values is larger / smaller; a zero next to a positive value counts as an
++-- infinite ratio. Values are assumed to be non-negative. Spikes in which none of the
++-- three values reaches min_magnitude are ignored, to skip noise in very small series.
++--
++-- Returns one row per spike with the three values and the ratios between them.
++
++{% macro spike_ratio(a, b) -%}
++    CASE
++        WHEN GREATEST({{ a }}, {{ b }}) <= 0 THEN 1.0
++        WHEN LEAST({{ a }}, {{ b }}) <= 0 THEN 'Infinity'::DOUBLE
++        ELSE GREATEST({{ a }}, {{ b }}) / LEAST({{ a }}, {{ b }})
++    END
++{%- endmacro %}
++
++{% test expect_no_single_period_spikes(
++    model,
++    entity_columns,
++    period_expr,
++    value_column,
++    max_ratio=5.0,
++    min_magnitude=0.0,
++    row_condition=None
++) %}
++
++WITH series AS (
++    SELECT
++        {{ entity_columns | join(', ') }},
++        {{ period_expr }} AS period,
++        SUM({{ value_column }}) AS value
++    FROM {{ model }}
++    WHERE {{ value_column }} IS NOT NULL
++    {% if row_condition %}
++        AND ({{ row_condition }})
++    {% endif %}
++    GROUP BY ALL
++),
++
++neighbours AS (
++    SELECT
++        *,
++        LAG(period) OVER entity_series AS prev_period,
++        LAG(value) OVER entity_series AS prev_value,
++        LEAD(period) OVER entity_series AS next_period,
++        LEAD(value) OVER entity_series AS next_value
++    FROM series
++    WINDOW entity_series AS (
++        PARTITION BY {{ entity_columns | join(', ') }}
++        ORDER BY period
++    )
++),
++
++ratios AS (
++    SELECT
++        *,
++        {{ spike_ratio('value', 'prev_value') }} AS ratio_to_prev,
++        {{ spike_ratio('value', 'next_value') }} AS ratio_to_next,
++        {{ spike_ratio('prev_value', 'next_value') }} AS ratio_prev_to_next
++    FROM neighbours
++    WHERE prev_period = period - 1
++        AND next_period = period + 1
++)
++
++SELECT *
++FROM ratios
++WHERE ratio_to_prev > {{ max_ratio }}
++    AND ratio_to_next > {{ max_ratio }}
++    AND ratio_prev_to_next <= {{ max_ratio }}
++    -- both neighbours on the same side: a spike up or a dip down, not a staircase
++    AND (value - prev_value) * (value - next_value) > 0
++    AND GREATEST(value, prev_value, next_value) >= {{ min_magnitude }}
++
++{% endtest %}
+diff --git a/dbt/tests/data_tests/generic_tests/schema.yml b/dbt/tests/data_tests/generic_tests/schema.yml
+index 0950022..3ca8405 100644
+--- a/dbt/tests/data_tests/generic_tests/schema.yml
++++ b/dbt/tests/data_tests/generic_tests/schema.yml
+@@ -513,3 +513,142 @@ macros:
+       - name: max_rows_reported
+         type: integer
+         description: Maximum number of duplicated keys to return. Defaults to 20.
++
++  - name: test_expect_grouped_sum_matches_reference
++    description: >
++      Check that two tables which describe the same quantity agree with each other. The
++      model's value column and the reference table's value column are each summed within
++      the groups given by join_columns, and the sums are compared group by group. A group
++      fails when the absolute difference is larger than both atol and rtol times the larger
++      of the two sums. Join columns are matched with IS NOT DISTINCT FROM, so NULL keys
++      match NULL keys. Returns one row per failing group with both sums, their difference,
++      the tolerance applied and the failure type.
++    arguments:
++      - name: model
++        type: relation
++        description: The model (table) the test is applied to.
++      - name: join_columns
++        type: list[string]
++        description: Columns, present in both tables, that identify the group within which the two sums should agree, e.g. [report_id, operating_state].
++      - name: value_column
++        type: string
++        description: Numeric column of the model to sum.
++      - name: reference_table_name
++        type: string
++        description: The table to compare with, e.g. "source('pudl', 'core_table_name')".
++      - name: reference_value_column
++        type: string
++        description: Numeric column of the reference table to sum. Defaults to value_column.
++      - name: row_condition
++        type: string
++        description: Optional SQL condition restricting which model rows are summed.
++      - name: reference_row_condition
++        type: string
++        description: Optional SQL condition restricting which reference rows are summed, e.g. "material = 'total'".
++      - name: atol
++        type: float
++        description: Absolute tolerance, in the units of the value columns. Defaults to 1.0.
++      - name: rtol
++        type: float
++        description: Relative tolerance, as a fraction of the larger of the two sums. Defaults to 0.01.
++      - name: require_reference_match
++        type: bool
++        description: If true, model groups with no matching reference group also fail. Defaults to false.
++
++  - name: test_expect_no_duplicate_value_records
++    description: >
++      Find records that are probably the same report entered twice. Within each group (e.g.
++      one operator, state and year), fails when two or more distinct ids carry exactly the
++      same values in every one of value_columns. A primary key test cannot catch these,
++      because the records have different ids. NULLs are treated as equal to each other, as
++      in GROUP BY. Returns one row per duplicated set of values, with the number of ids and
++      the list of ids that share them.
++    arguments:
++      - name: model
++        type: relation
++        description: The model (table) the test is applied to.
++      - name: group_by_columns
++        type: list[string]
++        description: Columns identifying the entity and period within which a report should appear once, e.g. [operator_id_phmsa, operating_state, report_date].
++      - name: value_columns
++        type: list[string]
++        description: Columns whose values together identify a duplicate, e.g. [mains_miles, services].
++      - name: id_column
++        type: string
++        description: The column identifying a record or report, e.g. report_id.
++      - name: row_condition
++        type: string
++        description: Optional SQL condition restricting which rows are checked, e.g. to leave out empty reports whose values are trivially equal.
++
++  - name: test_expect_no_single_period_spikes
++    description: >
++      Find one-period spikes or dips in each entity's time series: a value that differs from
++      both the previous and the next period by more than max_ratio, in the same direction,
++      while the previous and next periods agree with each other to within max_ratio. This
++      flags typos, unit errors and misattributed reports in slowly changing stocks (like
++      miles of pipe), while ignoring real permanent step changes such as acquisitions. The
++      value column is summed within each entity and period, only periods with both
++      neighbours present (period - 1 and period + 1) are checked, and values are assumed to
++      be non-negative; a zero next to a positive value counts as an infinite ratio.
++    arguments:
++      - name: model
++        type: relation
++        description: The model (table) the test is applied to.
++      - name: entity_columns
++        type: list[string]
++        description: Columns identifying one time series, e.g. [operator_id_phmsa, operating_state].
++      - name: period_expr
++        type: string
++        description: Integer-valued SQL expression for the period, e.g. "EXTRACT(year FROM report_date)".
++      - name: value_column
++        type: string
++        description: Non-negative numeric column to check.
++      - name: max_ratio
++        type: float
++        description: Largest allowed ratio (larger / smaller) between a value and each of its neighbours. Defaults to 5.
++      - name: min_magnitude
++        type: float
++        description: Spikes in which none of the three values reaches this magnitude are ignored. Defaults to 0.
++      - name: row_condition
++        type: string
++        description: Optional SQL condition restricting which rows are included in the series.
++
++  - name: spike_ratio
++    description: Helper for test_expect_no_single_period_spikes. Renders the SQL ratio of the larger to the smaller of two non-negative values, which is infinite when only one of them is zero and 1 when both are.
++    arguments:
++      - name: a
++        type: string
++        description: SQL expression for the first value.
++      - name: b
++        type: string
++        description: SQL expression for the second value.
++
++  - name: test_expect_category_value_not_exceeding
++    description: >
++      In a long table where a categorical column labels what each record counts, check that
++      the value for a subset category never exceeds the value for the category that
++      contains it within each group, e.g. hazardous leaks never exceed all leaks for the
++      same report and cause. Groups where either category is missing or NULL are not
++      checked. Returns one row per failing group with both values and the excess.
++    arguments:
++      - name: model
++        type: relation
++        description: The model (table) the test is applied to.
++      - name: group_by_columns
++        type: list[string]
++        description: Columns identifying the group within which the two categories are compared, e.g. [report_id, operating_state, leak_source].
++      - name: category_column
++        type: string
++        description: The categorical column, e.g. leak_severity.
++      - name: subset_label
++        type: string
++        description: Value of category_column for the subset, e.g. hazardous_leaks.
++      - name: superset_label
++        type: string
++        description: Value of category_column for the containing category, e.g. all_leaks.
++      - name: value_column
++        type: string
++        description: Numeric column to compare.
++      - name: row_condition
++        type: string
++        description: Optional SQL condition restricting which rows are checked.
+diff --git a/dbt/tests/unit_tests/test_category_value_not_exceeding.sql b/dbt/tests/unit_tests/test_category_value_not_exceeding.sql
+new file mode 100644
+index 0000000..9f38425
+--- /dev/null
++++ b/dbt/tests/unit_tests/test_category_value_not_exceeding.sql
+@@ -0,0 +1,65 @@
++{{ config(tags = ['unit', 'expect_category_value_not_exceeding']) }}
++
++WITH leaks AS (
++    SELECT * FROM (VALUES
++        -- r1 corrosion: hazardous 5 <= all 10 -> pass
++        (1, 'corrosion', 'all_leaks', 10),
++        (1, 'corrosion', 'hazardous_leaks', 5),
++        -- r1 excavation: hazardous 12 > all 10 -> fail
++        (1, 'excavation', 'all_leaks', 10),
++        (1, 'excavation', 'hazardous_leaks', 12),
++        -- r2 other: hazardous equals all -> pass
++        (2, 'other', 'all_leaks', 7),
++        (2, 'other', 'hazardous_leaks', 7),
++        -- r2 equipment: no all_leaks record -> not checked
++        (2, 'equipment', 'hazardous_leaks', 3),
++        -- r3 corrosion: NULL total -> not checked
++        (3, 'corrosion', 'all_leaks', NULL),
++        (3, 'corrosion', 'hazardous_leaks', 4),
++        -- r4 corrosion: hazardous 9 > all 1 -> fail, unless filtered out
++        (4, 'corrosion', 'all_leaks', 1),
++        (4, 'corrosion', 'hazardous_leaks', 9)
++    ) AS t(report_id, leak_source, leak_severity, mains)
++),
++
++expected AS (
++    SELECT * FROM (VALUES
++        ('all_rows', 2),
++        ('with_row_condition', 1)
++    ) AS t(check_name, num_failures)
++),
++
++observed AS (
++    SELECT
++        'all_rows' AS check_name,
++        (SELECT COUNT(*) FROM ({{ test_expect_category_value_not_exceeding(
++            'leaks',
++            group_by_columns=['report_id', 'leak_source'],
++            category_column='leak_severity',
++            subset_label='hazardous_leaks',
++            superset_label='all_leaks',
++            value_column='mains'
++        ) }})) AS num_failures
++
++    UNION ALL
++
++    SELECT
++        'with_row_condition' AS check_name,
++        (SELECT COUNT(*) FROM ({{ test_expect_category_value_not_exceeding(
++            'leaks',
++            group_by_columns=['report_id', 'leak_source'],
++            category_column='leak_severity',
++            subset_label='hazardous_leaks',
++            superset_label='all_leaks',
++            value_column='mains',
++            row_condition='report_id < 4'
++        ) }})) AS num_failures
++)
++
++SELECT
++    expected.check_name,
++    observed.num_failures AS observed_failures,
++    expected.num_failures AS expected_failures
++FROM expected
++JOIN observed USING (check_name)
++WHERE observed.num_failures != expected.num_failures
+diff --git a/dbt/tests/unit_tests/test_grouped_sum_matches_reference.sql b/dbt/tests/unit_tests/test_grouped_sum_matches_reference.sql
+new file mode 100644
+index 0000000..d437a85
+--- /dev/null
++++ b/dbt/tests/unit_tests/test_grouped_sum_matches_reference.sql
+@@ -0,0 +1,88 @@
++{{ config(tags = ['unit', 'expect_grouped_sum_matches_reference']) }}
++
++-- Mock data: a "by decade" table and a "by material" table that should agree on the
++-- total miles of each report.
++WITH by_decade AS (
++    SELECT * FROM (VALUES
++        -- r1: 60 + 40 = 100, reference 100 -> pass
++        (1, 'CO', '1990s', 60.0),
++        (1, 'CO', '2000s', 40.0),
++        -- r2: 100.5 vs 100 -> |diff| 0.5 <= atol 1 -> pass
++        (2, 'CO', '1990s', 100.5),
++        -- r3: 5050 vs 5000 -> diff 50 <= 1% of 5050 -> pass
++        (3, 'CO', '1990s', 5050.0),
++        -- r4: 300 vs 100 -> fail (sums_differ)
++        (4, 'CO', '1990s', 300.0),
++        -- r5: NULL state on both sides, 10 vs 10 -> pass (NULL keys match)
++        (5, NULL, '1990s', 10.0),
++        -- r6: no reference group -> fails only with require_reference_match
++        (6, 'NM', '1990s', 25.0)
++    ) AS t(report_id, operating_state, install_decade, mains_miles)
++),
++
++by_material AS (
++    SELECT * FROM (VALUES
++        (1, 'CO', 'total', 100.0),
++        (1, 'CO', 'plastic', 100.0),
++        (2, 'CO', 'total', 100.0),
++        (3, 'CO', 'total', 5000.0),
++        (4, 'CO', 'total', 100.0),
++        (5, NULL, 'total', 10.0)
++    ) AS t(report_id, operating_state, material, mains_miles)
++),
++
++expected AS (
++    SELECT * FROM (VALUES
++        ('default', 1),
++        ('require_reference_match', 2),
++        ('tight_tolerance', 3)
++    ) AS t(check_name, num_failures)
++),
++
++observed AS (
++    SELECT
++        'default' AS check_name,
++        (SELECT COUNT(*) FROM ({{ test_expect_grouped_sum_matches_reference(
++            'by_decade',
++            join_columns=['report_id', 'operating_state'],
++            value_column='mains_miles',
++            reference_table_name='by_material',
++            reference_row_condition="material = 'total'"
++        ) }})) AS num_failures
++
++    UNION ALL
++
++    SELECT
++        'require_reference_match' AS check_name,
++        (SELECT COUNT(*) FROM ({{ test_expect_grouped_sum_matches_reference(
++            'by_decade',
++            join_columns=['report_id', 'operating_state'],
++            value_column='mains_miles',
++            reference_table_name='by_material',
++            reference_row_condition="material = 'total'",
++            require_reference_match=true
++        ) }})) AS num_failures
++
++    UNION ALL
++
++    -- With atol 0.1 and rtol 0.001, r2 and r3 fail too.
++    SELECT
++        'tight_tolerance' AS check_name,
++        (SELECT COUNT(*) FROM ({{ test_expect_grouped_sum_matches_reference(
++            'by_decade',
++            join_columns=['report_id', 'operating_state'],
++            value_column='mains_miles',
++            reference_table_name='by_material',
++            reference_row_condition="material = 'total'",
++            atol=0.1,
++            rtol=0.001
++        ) }})) AS num_failures
++)
++
++SELECT
++    expected.check_name,
++    observed.num_failures AS observed_failures,
++    expected.num_failures AS expected_failures
++FROM expected
++JOIN observed USING (check_name)
++WHERE observed.num_failures != expected.num_failures
+diff --git a/dbt/tests/unit_tests/test_no_duplicate_value_records.sql b/dbt/tests/unit_tests/test_no_duplicate_value_records.sql
+new file mode 100644
+index 0000000..ca88e2c
+--- /dev/null
++++ b/dbt/tests/unit_tests/test_no_duplicate_value_records.sql
+@@ -0,0 +1,70 @@
++{{ config(tags = ['unit', 'expect_no_duplicate_value_records']) }}
++
++WITH reports AS (
++    SELECT * FROM (VALUES
++        -- operator 1, GA, 2004: initial and supplemental with identical values -> dup
++        (101, 1, 'GA', 2004, 34.0, 1164),
++        (102, 1, 'GA', 2004, 34.0, 1164),
++        -- operator 2, FL, 2004: two different systems in the same state -> not a dup
++        (201, 2, 'FL', 2004, 514.0, 12496),
++        (202, 2, 'FL', 2004, 18.0, 431),
++        -- operator 3: same values but different years -> not a dup
++        (301, 3, 'KS', 2004, 3.0, 136),
++        (302, 3, 'KS', 2005, 3.0, 136),
++        -- operator 4: three reports with identical values, NULL state -> one dup group
++        (401, 4, NULL, 1980, 5733.0, 293002),
++        (402, 4, NULL, 1980, 5733.0, 293002),
++        (403, 4, NULL, 1980, 5733.0, 293002),
++        -- operator 5: two empty reports -> excluded by row_condition
++        (501, 5, 'AK', 2004, 0.0, 0),
++        (502, 5, 'AK', 2004, 0.0, 0),
++        -- operator 6: the same report_id twice is not a duplicate report
++        (601, 6, 'TX', 2004, 9.0, 10),
++        (601, 6, 'TX', 2004, 9.0, 10)
++    ) AS t(report_id, operator_id, state, report_year, mains_miles, services)
++),
++
++expected AS (
++    SELECT * FROM (VALUES
++        ('with_row_condition', 2, 5),
++        ('without_row_condition', 3, 7)
++    ) AS t(check_name, num_groups, num_ids)
++),
++
++observed AS (
++    SELECT
++        'with_row_condition' AS check_name,
++        COUNT(*) AS num_groups,
++        SUM(num_ids_with_same_values) AS num_ids
++    FROM ({{ test_expect_no_duplicate_value_records(
++        'reports',
++        group_by_columns=['operator_id', 'state', 'report_year'],
++        value_columns=['mains_miles', 'services'],
++        id_column='report_id',
++        row_condition='mains_miles > 0'
++    ) }})
++
++    UNION ALL
++
++    SELECT
++        'without_row_condition' AS check_name,
++        COUNT(*) AS num_groups,
++        SUM(num_ids_with_same_values) AS num_ids
++    FROM ({{ test_expect_no_duplicate_value_records(
++        'reports',
++        group_by_columns=['operator_id', 'state', 'report_year'],
++        value_columns=['mains_miles', 'services'],
++        id_column='report_id'
++    ) }})
++)
++
++SELECT
++    expected.check_name,
++    observed.num_groups AS observed_groups,
++    expected.num_groups AS expected_groups,
++    observed.num_ids AS observed_ids,
++    expected.num_ids AS expected_ids
++FROM expected
++JOIN observed USING (check_name)
++WHERE observed.num_groups != expected.num_groups
++    OR observed.num_ids != expected.num_ids
+diff --git a/dbt/tests/unit_tests/test_no_single_period_spikes.sql b/dbt/tests/unit_tests/test_no_single_period_spikes.sql
+new file mode 100644
+index 0000000..9f2e546
+--- /dev/null
++++ b/dbt/tests/unit_tests/test_no_single_period_spikes.sql
+@@ -0,0 +1,56 @@
++{{ config(tags = ['unit', 'expect_no_single_period_spikes']) }}
++
++WITH series AS (
++    SELECT * FROM (VALUES
++        -- A: spike up for one year and back -> fail at 2012
++        ('A', 2011, 31.5), ('A', 2012, 268.2), ('A', 2013, 31.5),
++        -- B: dip to zero for one year and back -> fail at 2007
++        ('B', 2006, 465.0), ('B', 2007, 0.0), ('B', 2008, 245.0),
++        -- C: permanent step change (acquisition) -> pass
++        ('C', 2010, 100.0), ('C', 2011, 900.0), ('C', 2012, 950.0),
++        -- D: gap in the series: 2015 has no neighbour in 2014 -> not checked
++        ('D', 2013, 50.0), ('D', 2015, 900.0), ('D', 2016, 50.0),
++        -- E: small spike below min_magnitude -> pass
++        ('E', 2010, 1.0), ('E', 2011, 20.0), ('E', 2012, 1.0),
++        -- F: spike split over two records in the same year (summed) -> fail at 2011
++        ('F', 2010, 200.0), ('F', 2011, 1000.0), ('F', 2011, 1000.0), ('F', 2012, 210.0),
++        -- G: neighbours disagree by more than max_ratio -> pass (not a clean spike)
++        ('G', 2010, 10.0), ('G', 2011, 1000.0), ('G', 2012, 120.0)
++    ) AS t(entity_id, report_year, mains_miles)
++),
++
++expected AS (
++    SELECT * FROM (VALUES
++        ('A', 2012),
++        ('B', 2007),
++        ('F', 2011)
++    ) AS t(entity_id, period)
++),
++
++observed AS (
++    SELECT entity_id, period
++    FROM ({{ test_expect_no_single_period_spikes(
++        'series',
++        entity_columns=['entity_id'],
++        period_expr='report_year',
++        value_column='mains_miles',
++        max_ratio=5,
++        min_magnitude=100
++    ) }})
++),
++
++missing AS (
++    SELECT 'missing' AS problem, * FROM expected
++    EXCEPT ALL
++    SELECT 'missing' AS problem, * FROM observed
++),
++
++unexpected AS (
++    SELECT 'unexpected' AS problem, * FROM observed
++    EXCEPT ALL
++    SELECT 'unexpected' AS problem, * FROM expected
++)
++
++SELECT * FROM missing
++UNION ALL
++SELECT * FROM unexpected
+-- 
+2.55.0.windows.3
+

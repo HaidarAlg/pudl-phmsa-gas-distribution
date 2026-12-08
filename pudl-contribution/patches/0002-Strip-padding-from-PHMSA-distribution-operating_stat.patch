@@ -1,0 +1,64 @@
+From 29c76ccbec2a5d503f7a753a9fe75345f515881e Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 22:31:16 +0000
+Subject: [PATCH 2/3] Strip padding from PHMSA distribution operating_state
+
+Every operating_state in the 1994-1997 raw files is padded to 40
+characters, which breaks joins and group-bys on state for those years.
+---
+ src/pudl/transform/phmsagas.py        |  5 ++++-
+ tests/unit/transform/phmsagas_test.py | 18 ++++++++++++++++++
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/src/pudl/transform/phmsagas.py b/src/pudl/transform/phmsagas.py
+index 817424a..c8e3493 100644
+--- a/src/pudl/transform/phmsagas.py
++++ b/src/pudl/transform/phmsagas.py
+@@ -320,7 +320,10 @@ def _core_phmsagas__yearly_distribution(
+ 
+     cleaned_raw = (
+         raw_phmsagas__yearly_distribution.assign(
+-            report_date=lambda x: pd.to_datetime(x["report_year"], format="%Y")
++            report_date=lambda x: pd.to_datetime(x["report_year"], format="%Y"),
++            # The 1994-1997 raw files pad every operating_state to 40 characters
++            # ("TX" followed by 38 spaces), which breaks joins and group-bys on state.
++            operating_state=lambda x: x["operating_state"].str.strip(),
+         )
+         .drop(columns=["report_year"])
+         .pipe(standardize_na_values)
+diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
+index 3184387..f5dcf61 100644
+--- a/tests/unit/transform/phmsagas_test.py
++++ b/tests/unit/transform/phmsagas_test.py
+@@ -8,6 +8,7 @@ from dagster import AssetCheckResult
+ 
+ from pudl.transform.phmsagas import (
+     _check_all_raw_columns_being_transformed,
++    _core_phmsagas__yearly_distribution,
+     backfill_zero_operator_id_phmsa,
+ )
+ 
+@@ -86,3 +87,20 @@ def test_check_all_raw_columns_being_transformed_fails_and_reports_columns():
+     ]
+     assert result.description is not None
+     assert "2 raw columns" in result.description
++
++
++def test_core_yearly_distribution_strips_operating_state():
++    """Padded operating_state values (as in the 1994-1997 raw files) are stripped."""
++    raw = pd.DataFrame(
++        {
++            "report_year": [1995, 1995, 2005],
++            "report_id": [19950001, 19950002, 20050001],
++            "operator_id_phmsa": [1, 2, 3],
++            "operator_name_phmsa": ["Gas Co", "Other Gas Co", "Third Gas Co"],
++            "commodity": [pd.NA, pd.NA, "Natural Gas"],
++            "operating_state": ["TX" + " " * 38, "TX OK" + " " * 35, "CO"],
++            "mains_total": [10.0, 20.0, 30.0],
++        }
++    )
++    out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
++    assert out["operating_state"].tolist() == ["TX", "TX OK", "CO"]
+-- 
+2.55.0.windows.3
+
