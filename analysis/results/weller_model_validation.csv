@@ -1,0 +1,12 @@
+material,quantity,this_model,this_model_lo,this_model_hi,paper,paper_lo,paper_hi
+bare_steel,leaks_thousands,25.822,7.795,48.662,23.7,7.9,43.0
+bare_steel,leaks_per_mile,0.554,0.167,1.045,0.51,0.17,0.93
+cast_iron,leaks_thousands,24.459,9.654,42.06,25.2,9.9,43.5
+cast_iron,leaks_per_mile,0.976,0.385,1.679,1.0,0.4,1.74
+coated_steel,leaks_thousands,298.679,110.022,528.751,296.0,111.0,513.5
+coated_steel,leaks_per_mile,0.614,0.226,1.087,0.61,0.23,1.06
+plastic,leaks_thousands,318.564,127.888,553.418,314.1,122.8,547.0
+plastic,leaks_per_mile,0.432,0.173,0.75,0.43,0.17,0.74
+total,leaks_thousands,667.523,318.067,1082.191,659.1,310.0,1061.1
+total,leaks_per_mile,0.515,0.245,0.835,0.51,0.24,0.82
+total,emissions_tg,0.706,0.245,1.294,0.69,0.25,1.23

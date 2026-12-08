@@ -1,0 +1,5 @@
+variant,leaks_thousands,leaks_thousands_lo,leaks_thousands_hi,emissions_tg,emissions_tg_lo,emissions_tg_hi
+Paper's 2017 margins (validation),667.5,318.1,1082.2,0.706,0.245,1.294
+"PUDL 2017 margins, unknown pipe ordered in miles (paper)",663.6,317.4,1076.9,0.702,0.241,1.283
+"PUDL 2017 margins, unknown pipe ordered by share (series)",661.1,313.5,1066.7,0.7,0.24,1.279
+"Paper's 2017 margins, random intercept variance 0.24",731.7,160.0,1537.8,0.774,0.131,1.739
