@@ -1,0 +1,5 @@
+lamb_class,miles,leaks_per_mile,leaks_thousands,ef_g_per_min,emissions_tg_per_year
+unprotected_steel,51732.0,2.51,129.8,0.77,0.0526
+cast_iron,25030.0,2.88,72.1,0.9,0.0341
+protected_steel,481215.0,0.11,52.9,1.21,0.0337
+plastic,739235.0,0.05,37.0,0.33,0.0064

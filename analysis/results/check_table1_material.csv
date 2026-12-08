@@ -1,0 +1,6 @@
+weller_class,pudl_miles,paper_miles,difference,pct_difference
+cast_iron,25030.0,25100,-70.0,-0.28
+bare_steel,47036.0,46600,436.0,0.94
+coated_steel,485911.0,486300,-389.0,-0.08
+plastic,739235.0,738100,1135.0,0.15
+total,1297212.0,1296100,1112.0,0.09

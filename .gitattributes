@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.patch linguist-generated
+analysis/results/** linguist-generated

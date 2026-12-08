@@ -1,0 +1,7 @@
+sort,estimate,leaks_thousands,emissions_tg_per_year,low_tg,high_tg
+1,This reproduction: Weller factors x PUDL 2017 miles,663.3,0.702,,
+2,"Weller et al. 2020, sum of Table 2 materials",659.1,,,
+3,"Weller et al. 2020, headline (mean of simulations)",630.0,0.69,0.25,1.23
+4,Lamb 2015 factors x PUDL 2017 miles,291.8,0.127,,
+5,"EPA GHG inventory 2017, distribution mains (as cited by Weller)",,0.143,,
+6,"Leaks on mains repaired in 2017, reported to PHMSA (Part C)",124.1,,,

@@ -1,0 +1,20 @@
+# Environments and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded data and run outputs (recreate with the scripts)
+data/
+out/
+
+# Local checkout of PUDL (the contribution lives on the fork and in pudl-contribution/)
+pudl/
+
+# Papers and briefs are not redistributed; see the citations in README.md
+*.pdf
+
+# Scratch files for a separate interactive report
+analysis/report_index.html
+analysis/report_index.json
+analysis/export_report_data.py
+analysis/report_data/

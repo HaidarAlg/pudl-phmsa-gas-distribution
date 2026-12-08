@@ -1,0 +1,5 @@
+weller_class,miles,leaks_per_mile,leaks_thousands,paper_leaks_thousands,ef_g_per_min,emissions_tg_per_year
+plastic,739235.0,0.43,317.9,314.1,2.03,0.3392
+coated_steel,485911.0,0.61,296.4,296.0,2.0,0.3116
+bare_steel,47036.0,0.51,24.0,23.7,2.24,0.0282
+cast_iron,25030.0,1.0,25.0,25.2,1.72,0.0226
