@@ -3,7 +3,9 @@
 Usage: python scripts/summarize_dbt_runs.py
 Reads the dbt logs written by scripts/run_dbt_phmsa.sh (out/dbt_run_parquet.log on the
 nightly files, out/dbt_run_parquet_trimmed.log on the same files with operating_state
-trimmed, i.e. after the transform fix) and writes analysis/results/dbt_findings.csv.
+trimmed, i.e. after the transform fix) and, if present, out/dbt_run_pudl_branch.log: the
+same tests on the tables built by the contribution branch's ETL, which also drops
+duplicate reports. Writes analysis/results/dbt_findings.csv.
 """
 
 import json
@@ -93,6 +95,8 @@ def main() -> None:
     """Write one row per new test with its failing groups before and after the fix."""
     nightly = parse_log(ROOT / "out" / "dbt_run_parquet.log")
     fixed = parse_log(ROOT / "out" / "dbt_run_parquet_trimmed.log")
+    branch_log = ROOT / "out" / "dbt_run_pudl_branch.log"
+    branch = parse_log(branch_log) if branch_log.exists() else None
     thresholds = json.loads((ROOT / "scripts" / "phmsagas_known_failures.json").read_text())
     rows = []
     for needle, table, rule, years in FINDINGS:
@@ -103,6 +107,7 @@ def main() -> None:
             "table": table,
             "failing_groups_nightly": n_now,
             "failing_groups_after_fix": n_fixed,
+            "failing_groups_branch_etl": lookup(branch, needle)[1] if branch else None,
             "result_nightly": status_now,
             "result_after_fix": status_fixed,
             "years": years,

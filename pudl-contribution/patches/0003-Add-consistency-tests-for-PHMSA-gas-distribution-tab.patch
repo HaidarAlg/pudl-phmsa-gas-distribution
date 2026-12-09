@@ -1,7 +1,7 @@
 From f65d54d9a81a1cfbffd21bb6ab3f4c794338d67b Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 22:31:17 +0000
-Subject: [PATCH 3/3] Add consistency tests for PHMSA gas distribution tables
+Subject: [PATCH 03/11] Add consistency tests for PHMSA gas distribution tables
 
 Check that parts B1, B3 and B4 of the form agree on miles of main and
 services, that materials add up to the reported total, that no report

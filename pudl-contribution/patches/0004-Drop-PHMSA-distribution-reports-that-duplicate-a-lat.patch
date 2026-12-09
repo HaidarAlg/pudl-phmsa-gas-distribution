@@ -1,0 +1,195 @@
+From cff570794ad4fdcb4d1d00ac101c768f34f7dc31 Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 23:18:22 +0000
+Subject: [PATCH 04/11] Drop PHMSA distribution reports that duplicate a later
+ filing
+
+Some systems appear in two reports for the same operator, state and
+year, usually an initial filing and a later correction, and summing them
+double counts the system. Keep the most recently filed report of each
+set with identical total miles of main and services; for the placeholder
+operator id 0, require the whole report to be identical.
+---
+ src/pudl/transform/phmsagas.py        | 89 ++++++++++++++++++++++++++-
+ tests/unit/transform/phmsagas_test.py | 40 ++++++++++++
+ 2 files changed, 128 insertions(+), 1 deletion(-)
+
+diff --git a/src/pudl/transform/phmsagas.py b/src/pudl/transform/phmsagas.py
+index c8e3493..2536601 100644
+--- a/src/pudl/transform/phmsagas.py
++++ b/src/pudl/transform/phmsagas.py
+@@ -113,6 +113,9 @@ YEARLY_DISTRIBUTION_IDX_ISH = [
+     "operating_state",
+ ]
+ 
++# The most reports _drop_duplicate_reports is expected to drop. The full ETL drops 642.
++DUPLICATE_REPORTS_MAX = 700
++
+ INSTALL_DECADE_TOTAL_MISMATCHES = {
+     "mains_miles": {"expected_mismatches": 43, "tolerance": 0.001},
+     "services": {"expected_mismatches": 162, "tolerance": 0},
+@@ -261,6 +264,87 @@ def _assign_cols_from_patterns(
+     return df
+ 
+ 
++def _report_data_columns(df: pd.DataFrame) -> list[str]:
++    """The columns of a yearly distribution report that hold reported quantities."""
++    cols = set(YEARLY_DISTRIBUTION_MISC_COLUMNS) & set(df.columns)
++    for patterns in MELT_PATTERNS.values():
++        for pattern in patterns.values():
++            cols |= set(df.filter(regex=pattern).columns)
++    return sorted(cols)
++
++
++def _drop_duplicate_reports(df: pd.DataFrame) -> pd.DataFrame:
++    """Keep one report per distribution system, operator, state and year.
++
++    Some systems appear in two reports with different ``report_id`` values: usually an
++    initial filing and a later supplemental or corrected one, both kept in the raw data.
++    Summing them double counts the system. In 1997 alone they add about 51,000 miles of
++    main to the national total.
++
++    Two reports are treated as the same system when they share the operator, report year
++    and operating state and report exactly the same total miles of main and number of
++    services (with some mains reported). A second, different system with identical totals
++    to the mile and the service is implausible. For the placeholder operator id 0, which
++    pools unidentified operators, the whole report must be identical as well.
++
++    Of each set, the most recently filed report is kept, since a later filing supersedes
++    an earlier one: the latest of ``filing_correction_date`` and ``filing_date``, then the
++    highest ``report_id`` (PHMSA's report ids increase with filing order within a year,
++    and before 1984 no filing dates were recorded). Reports that differ in any total are
++    left alone, as are reports with no miles of main.
++    """
++    totals = df[["main_total_miles", "services_total"]].apply(
++        pd.to_numeric, errors="coerce"
++    )
++    data_cols = _report_data_columns(df)
++    content = pd.util.hash_pandas_object(df[data_cols].astype("string"), index=False)
++    unknown_operator = df["operator_id_phmsa"] == 0
++    filed = pd.concat(
++        [
++            pd.to_datetime(df.get("filing_correction_date"), errors="coerce"),
++            pd.to_datetime(df.get("filing_date"), errors="coerce"),
++        ],
++        axis=1,
++    ).max(axis=1)
++    systems = pd.DataFrame(
++        {
++            "operator_id_phmsa": df["operator_id_phmsa"],
++            "report_date": df["report_date"],
++            "operating_state": df["operating_state"],
++            "main_total_miles": totals["main_total_miles"],
++            "services_total": totals["services_total"],
++            # Only reports of unidentified operators also need identical contents.
++            "content": content.where(unknown_operator, 0),
++            "filed": filed,
++            "report_id": pd.to_numeric(df["report_id"], errors="coerce"),
++        },
++        index=df.index,
++    )[totals["main_total_miles"] > 0]
++    superseded = systems.sort_values(
++        ["filed", "report_id"], ascending=False, na_position="last"
++    ).duplicated(
++        subset=[
++            "operator_id_phmsa",
++            "report_date",
++            "operating_state",
++            "main_total_miles",
++            "services_total",
++            "content",
++        ],
++        keep="first",
++    )
++    dropped = superseded[superseded].index
++    assert len(dropped) <= DUPLICATE_REPORTS_MAX, (
++        f"Found {len(dropped)} duplicate reports, expected at most "
++        f"{DUPLICATE_REPORTS_MAX}."
++    )
++    logger.info(
++        f"Dropping {len(dropped)} reports that duplicate a later filing for the same "
++        "operator, state and year."
++    )
++    return df.drop(index=dropped)
++
++
+ def backfill_zero_operator_id_phmsa(df: pd.DataFrame) -> pd.DataFrame:
+     """Backfill some of the 0's in the operator_id_phmsa.
+ 
+@@ -301,7 +385,9 @@ def _core_phmsagas__yearly_distribution(
+ ) -> pd.DataFrame:
+     """Clean up the raw yearly distribution table for future transforms.
+ 
+-    This function mostly deduplicates the records on the core primary key.
++    This function mostly deduplicates the records on the core primary key, and drops
++    reports that duplicate a later filing for the same system (see
++    :func:`_drop_duplicate_reports`).
+     """
+     # there are a small number of records in the older years with a null operator id...
+     # sigh. there are already a bunch of records with a placeholder id of 0. so we
+@@ -329,6 +415,7 @@ def _core_phmsagas__yearly_distribution(
+         .pipe(standardize_na_values)
+         .pipe(backfill_zero_operator_id_phmsa)
+         .pipe(_dedupe_year_distribution_idx)
++        .pipe(_drop_duplicate_reports)
+     )
+ 
+     return cleaned_raw
+diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
+index f5dcf61..8c98758 100644
+--- a/tests/unit/transform/phmsagas_test.py
++++ b/tests/unit/transform/phmsagas_test.py
+@@ -9,6 +9,7 @@ from dagster import AssetCheckResult
+ from pudl.transform.phmsagas import (
+     _check_all_raw_columns_being_transformed,
+     _core_phmsagas__yearly_distribution,
++    _drop_duplicate_reports,
+     backfill_zero_operator_id_phmsa,
+ )
+ 
+@@ -104,3 +105,42 @@ def test_core_yearly_distribution_strips_operating_state():
+     )
+     out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
+     assert out["operating_state"].tolist() == ["TX", "TX OK", "CO"]
++
++
++def test_drop_duplicate_reports():
++    """A report that duplicates a later filing for the same system is dropped."""
++    df = pd.DataFrame(
++        {
++            "report_id": [11, 12, 21, 22, 31, 32, 41, 42, 51, 52, 61, 62],
++            "operator_id_phmsa": [1, 1, 2, 2, 0, 0, 0, 0, 5, 5, 6, 6],
++            "report_date": pd.to_datetime(["1997-01-01"] * 12),
++            "operating_state": ["GA", "GA", "OK", "OK", "TX", "TX", "TX", "TX"]
++            + ["KS", "KS", "AK", "AK"],
++            "main_total_miles": [34.0, 34.0, 72.0, 1.5, 9.0, 9.0, 8.0, 8.0]
++            + [3.0, 3.0, 0.0, 0.0],
++            "services_total": [1164, 1164, 580, 46, 10, 10, 20, 20, 136, 136, 0, 0],
++            # A reported quantity that a correction might change.
++            "main_plastic_miles": [30.0, 31.0, 70.0, 1.5, 9.0, 9.0, 8.0, 7.0]
++            + [3.0, 3.0, 0.0, 0.0],
++            "filing_date": [
++                "2005-09-12",  # 11: initial filing...
++                "2005-12-30",  # 12: ...corrected later: keep 12
++                None,
++                None,
++                None,
++                None,
++                None,
++                None,
++                "2006-07-08",  # 51: filed later than 52: keep 51
++                "2006-04-06",
++                None,
++                None,
++            ],
++            "filing_correction_date": [None] * 12,
++        }
++    )
++    out = _drop_duplicate_reports(df)
++    # 11 superseded by 12; operator 2 reports two different systems; operator 0 reports
++    # are only duplicates when identical (31/32), and the higher id is kept without
++    # filing dates; 52 was filed before 51; reports with no mains are left alone.
++    assert sorted(out.report_id) == [12, 21, 22, 32, 41, 42, 51, 61, 62]
+-- 
+2.55.0.windows.3
+
