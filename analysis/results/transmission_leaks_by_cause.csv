@@ -1,0 +1,14 @@
+leak_cause,leaks,pct
+equipment,3575.0,59.7
+external_corrosion,757.0,12.6
+construction,521.0,8.7
+incorrect_operations,193.0,3.2
+other,189.0,3.2
+natural_force_damage,168.0,2.8
+manufacturing,162.0,2.7
+excavation_damage,145.0,2.4
+internal_corrosion,134.0,2.2
+other_outside_force_damage,116.0,1.9
+stress_corrosion_cracking,17.0,0.3
+previous_damage,8.0,0.1
+vandalism,4.0,0.1

@@ -154,6 +154,29 @@ def model_series() -> None:
     plt.close(fig)
 
 
+def transmission_by_decade() -> None:
+    """Transmission pipe in service by decade of installation, latest year."""
+    path = RESULTS / "transmission_miles_by_decade.csv"
+    if not path.exists():  # needs analysis/transmission_summary.py
+        return
+    df = pd.read_csv(path)
+    labels = {"unknown_decade": "Unknown", "pre_1940": "Pre-1940"}
+    names = [labels.get(d, d) for d in df["install_decade"]]
+    fig, ax = plt.subplots(figsize=(8, 3.6), dpi=150)
+    ax.bar(names, df["miles"] / 1000, color=BLUE, width=0.7)
+    for i, v in enumerate(df["miles"] / 1000):
+        ax.text(i, v + 1, f"{v:.0f}", ha="center", fontsize=8.5, color=INK)
+    ax.set_ylabel("Thousand miles", fontsize=9, color=MUTED)
+    ax.grid(axis="y", color=GRID)
+    style(ax)
+    ax.tick_params(axis="x", labelsize=8.5)
+    ax.set_title("US gas transmission pipe in 2025, by decade installed", loc="left",
+                 fontsize=11, color=INK)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "transmission_by_decade.png")
+    plt.close(fig)
+
+
 def main() -> None:
     """Draw every figure."""
     FIGURES.mkdir(exist_ok=True)
@@ -161,6 +184,7 @@ def main() -> None:
     leaks_series()
     model_validation()
     model_series()
+    transmission_by_decade()
     print("wrote", sorted(p.name for p in FIGURES.glob("*.png")))
 
 
