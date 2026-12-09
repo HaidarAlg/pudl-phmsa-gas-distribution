@@ -1,18 +1,28 @@
 # PHMSA gas: consistency tests, duplicate distribution reports, and transmission tables
 
-## Overview
+# Overview
+
+Part of #2848. Covers leaks by cause (Part M1) from #5265, but not the rest of Part M.
+
+## What problem does this address?
+
+The PHMSA distribution tables only had tests for non-null columns, row counts, uniqueness
+and foreign keys, and the data source page listed no Notable Irregularities. Nothing
+checked that the parts of Form F 7100.1-1 agree with each other, that values are physically
+possible, or that a report is not counted twice. Running such checks turned up duplicate
+reports that added about 51,000 miles of main to the 1997 national total, and padded
+`operating_state` values. PUDL also extracts the gas transmission and gathering annual
+report (Form F 7100.2-1) but did not transform it.
+
+## What did you change?
 
 Three related changes to the PHMSA gas data:
 
-1. **Consistency and plausibility tests for the distribution tables**, which only had tests
-   for non-null columns, row counts, uniqueness and foreign keys, plus the Notable
+1. **Consistency and plausibility tests for the distribution tables**, the Notable
    Irregularities they uncover, and a fix for padded `operating_state` values.
 2. **Duplicate distribution reports are dropped** in the transform instead of only being
    documented.
-3. **Six new tables from the gas transmission and gathering annual report** (Form F
-   7100.2-1), which PUDL already extracts but did not transform.
-
-## What's new
+3. **Six new tables from the gas transmission and gathering annual report**.
 
 ### Generic dbt tests
 
@@ -80,18 +90,51 @@ Not yet integrated, as follow-ups: inspections and assessments, MAOP, pressure t
 HCA determination, material verification, excavation damage and known leaks, volumes
 transported, and per-report miles by material for 1990-2011 from the summary page.
 
+## Documentation
+
+- [x] Update `docs/release_notes.rst`
+- [x] Update relevant Data Source jinja templates (`docs/templates/phmsagas_child.rst.jinja`:
+  Notable Irregularities and the transmission tables).
+- [x] Update relevant table or source description metadata
+  (`src/pudl/metadata/resources/phmsagas.py`, `fields.py`, `enums.py`).
+- [x] Review and update any other aspects of the documentation that might be affected by
+  this PR.
+
 ## Testing
 
-On a Linux runner (GitHub Actions on my fork):
+On Linux runners (GitHub Actions on my fork), as separate jobs rather than one
+`pixi run pytest-ci`:
 
-* `pixi run pytest-unit`: all pass, including new unit tests for the transforms.
+* `pixi run pytest-unit`, `pixi run pytest-integration` and `pixi run pytest-pipeline` (the
+  fast ETL and the dbt validation of every table): all pass. `pytest-pipeline` found that
+  some transmission operator columns are only reported in some years, so their not-null
+  checks are limited to those years.
+* `pixi run docs-check` and `pixi run docs-build`: pass.
+* `prek` on the changed files, `pixi run pyrefly-check`, `dg check defs` and
+  `pixi lock --check`: pass.
 * The full PHMSA ETL for all years (`dg launch --assets "group:raw_phmsagas or
-  group:core_phmsagas"` with `dg_full.yml`).
-* `dbt_helper update-tables --schema --row-counts` for the PHMSA tables, then
-  `dbt_helper validate --asset-select "group:core_phmsagas"` and the dbt unit tests: all
-  pass, with the known cases above as warnings.
+  group:core_phmsagas"` with `dg_full.yml`), then `dbt_helper update-tables --schema
+  --row-counts` for the PHMSA tables, `dbt_helper validate --asset-select
+  "group:core_phmsagas"` and the dbt unit tests: all pass, with the known cases above as
+  warnings.
 
-Not run: `pixi run pytest-ci` and the docs build.
+To check the duplicate rule, compare national miles of main in 1997 before and after: they
+fall by about 51,000 miles.
+
+## To-do list
+
+- [x] Run `pixi run pytest-unit` and `pixi run pytest-integration` and fix any issues
+  that come up.
+- [x] For PRs that alter manually specified dbt data tests or any table schema, update the
+  dbt schemas.
+- [x] Run the parts of `pixi run pytest-ci` (docs check, unit, integration and pipeline
+  tests) to ensure that the merge queue will accept the changes.
+- [x] Review the PR yourself and call out any questions or issues you have (below).
+- [x] For PRs that might change the row counts of any table, update the expected
+  row-counts.
+- [x] Run the pre-commit hooks (`prek`) on the changed files.
+- [x] For PRs that change the PUDL outputs significantly, run the full ETL and then run the
+  data validations using dbt (the full PHMSA ETL, as above).
 
 ## Questions for reviewers
 

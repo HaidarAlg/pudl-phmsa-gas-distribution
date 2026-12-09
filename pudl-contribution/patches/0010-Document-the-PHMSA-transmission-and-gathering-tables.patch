@@ -1,7 +1,7 @@
 From dc78cad6584f770d1d3a090faab141ff7f3e580a Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 02:56:01 +0000
-Subject: [PATCH 10/11] Document the PHMSA transmission and gathering tables
+Subject: [PATCH 10/13] Document the PHMSA transmission and gathering tables
 
 ---
  docs/release_notes.rst                  | 12 ++++++++++

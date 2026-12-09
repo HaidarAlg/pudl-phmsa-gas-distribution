@@ -1,0 +1,141 @@
+From 334e4379bc344b173830d868a1230863dd3daa1d Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 12:22:15 +0000
+Subject: [PATCH 12/13] Satisfy the lint, typing and docs checks for the PHMSA
+ changes
+
+Mark the misspelled raw leak-cause column for the spellchecker, rewrap a release
+note line, cast asset outputs to DataFrames in the unit tests for pyrefly, and
+restore the row-count seed's sort order.
+---
+ dbt/seeds/etl_full_row_counts.csv                  |  2 +-
+ docs/release_notes.rst                             |  7 ++++---
+ src/pudl/transform/phmsagas_transmission.py        |  5 ++++-
+ tests/unit/transform/phmsagas_test.py              |  4 +++-
+ tests/unit/transform/phmsagas_transmission_test.py | 14 ++++++++++----
+ 5 files changed, 22 insertions(+), 10 deletions(-)
+
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index a181e08..1d6602f 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -6338,7 +6338,6 @@ out_rus7__yearly_utility_plant_changes,2019,4387
+ out_rus7__yearly_utility_plant_changes,2020,4338
+ out_rus7__yearly_utility_plant_changes,2021,4298
+ out_sec10k__changelog_company_name,,16793
+-out_sec10k__parents_and_subsidiaries,,16781
+ out_sec10k__parents_and_subsidiaries,1994,26566
+ out_sec10k__parents_and_subsidiaries,1995,22955
+ out_sec10k__parents_and_subsidiaries,1996,49239
+@@ -6369,6 +6368,7 @@ out_sec10k__parents_and_subsidiaries,2020,30415
+ out_sec10k__parents_and_subsidiaries,2021,29681
+ out_sec10k__parents_and_subsidiaries,2022,29297
+ out_sec10k__parents_and_subsidiaries,2023,212135
++out_sec10k__parents_and_subsidiaries,,16781
+ out_sec10k__quarterly_company_information,1994,3541
+ out_sec10k__quarterly_company_information,1995,3597
+ out_sec10k__quarterly_company_information,1996,9153
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index 09409a6..11c2360 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -22,9 +22,10 @@ New Data
+   :ref:`core_phmsagas__yearly_transmission_miles_by_material`,
+   :ref:`core_phmsagas__yearly_transmission_miles_by_class_location`,
+   :ref:`core_phmsagas__yearly_transmission_miles_by_nps`,
+-  :ref:`core_phmsagas__yearly_transmission_leaks`). Each is broken down by state, onshore
+-  or offshore, and transmission or gathering pipe (types A, B and C from 2022), with dbt
+-  tests that check every breakdown against its reported total and against the others.
++  :ref:`core_phmsagas__yearly_transmission_leaks`). Each is broken down by state,
++  onshore or offshore, and transmission or gathering pipe (types A, B and C from 2022),
++  with dbt tests that check every breakdown against its reported total and against the
++  others.
+ 
+ Expanded Data Coverage
+ ^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index 400ccd0..f6482a0 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -119,7 +119,10 @@ MATERIALS = {
+     "steel_cathodically_unprotected_bare": "unprotected_steel_bare",
+     "steel_cathodically_unprotected_coated": "unprotected_steel_coated",
+ }
+-LEAK_CAUSES = {"other_outside_force_damange": "other_outside_force_damage"}
++# The raw column name is misspelled in PHMSA's files.
++LEAK_CAUSES = {
++    "other_outside_force_damange": "other_outside_force_damage"  # spellchecker:ignore
++}
+ LEAK_AREAS = {
+     "nonhca": "non_hca",
+     "class_3_class_4_other": "class_3_4_other",
+diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
+index 2f9536a..c0b41da 100644
+--- a/tests/unit/transform/phmsagas_test.py
++++ b/tests/unit/transform/phmsagas_test.py
+@@ -104,7 +104,9 @@ def test_core_yearly_distribution_strips_operating_state():
+             "services_total": [100, 200, 300],
+         }
+     )
+-    out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
++    out = cast(pd.DataFrame, _core_phmsagas__yearly_distribution(raw)).sort_values(
++        "report_id"
++    )
+     assert out["operating_state"].tolist() == ["TX", "TX OK", "CO"]
+ 
+ 
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index ef55756..c370a77 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -1,5 +1,7 @@
+ """Tests for the PHMSA gas transmission and gathering transforms."""
+ 
++from typing import cast
++
+ import pandas as pd
+ 
+ from pudl.transform.phmsagas_transmission import (
+@@ -47,7 +49,9 @@ def test_miles_by_install_decade():
+         onshore_type_a_gathering_2020_2029_miles=2.0,
+         total_total_total_miles=107.0,  # dropped
+     )
+-    out = core_phmsagas__yearly_transmission_miles_by_install_decade(raw)
++    out = cast(
++        pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_install_decade(raw)
++    )
+     got = set(
+         zip(
+             out.pipeline_location,
+@@ -74,7 +78,7 @@ def test_miles_by_material():
+         total_total_pipe_total_miles=100.0,
+         transmission_pipe_other_materials_description="fiberglass",
+     )
+-    out = core_phmsagas__yearly_transmission_miles_by_material(raw)
++    out = cast(pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_material(raw))
+     assert dict(zip(out.material, out.miles, strict=True)) == {
+         "cathodically_protected_steel_coated": 90.0,
+         "unprotected_steel_bare": 10.0,
+@@ -90,7 +94,9 @@ def test_miles_by_class_location():
+         transmission_pipe_class_1_miles=80.0,
+         onshore_transmission_pipe_hca_miles=3.0,  # a different breakdown: not here
+     )
+-    out = core_phmsagas__yearly_transmission_miles_by_class_location(raw)
++    out = cast(
++        pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_class_location(raw)
++    )
+     assert sorted(zip(out.class_location, out.miles, strict=True)) == [
+         ("class_1", 80.0),
+         ("total", 80.0),
+@@ -107,7 +113,7 @@ def test_leaks():
+         repaired_failures_transmission_external_corrosion=1,
+         known_leaks_transmission_total_total=9,  # not part of this table
+     )
+-    out = core_phmsagas__yearly_transmission_leaks(raw)
++    out = cast(pd.DataFrame, core_phmsagas__yearly_transmission_leaks(raw))
+     got = set(
+         zip(
+             out.incident_type,
+-- 
+2.55.0.windows.3
+

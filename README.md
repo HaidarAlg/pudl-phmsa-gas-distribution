@@ -67,6 +67,12 @@ patches, the new generic tests and their unit tests, and the pull request descri
 | Add consistency tests for PHMSA gas distribution tables | 16 tests on six tables, Notable Irregularities on the PHMSA data source page, release notes |
 | Drop PHMSA distribution reports that duplicate a later filing | keep the latest filing of each duplicated report (674 dropped), with updated row counts, thresholds and docs |
 | Add PHMSA gas transmission and gathering tables | six tables from 1990, with metadata, unit tests, dbt tests and docs |
+| Pass PUDL's pull-request checks | spellchecker, docs line length, type checks in the unit tests, row-count sort order, and not-null checks limited to the years each transmission operator column is reported |
+
+Checks run on GitHub Actions (Linux) on the fork: the pre-commit hooks, Pyrefly, Dagster
+definitions, the lockfile, the docs check and full docs build, `pytest-unit`,
+`pytest-integration` and `pytest-pipeline` (the fast ETL with every table's dbt validation),
+plus the full PHMSA ETL for all years with dbt validation of the PHMSA tables.
 
 ## Repository layout
 
