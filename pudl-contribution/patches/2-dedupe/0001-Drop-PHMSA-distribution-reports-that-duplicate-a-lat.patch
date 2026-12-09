@@ -1,7 +1,7 @@
-From cff570794ad4fdcb4d1d00ac101c768f34f7dc31 Mon Sep 17 00:00:00 2001
+From 6ec037424e338e1476f7272920098f75f94e77df Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 23:18:22 +0000
-Subject: [PATCH 04/13] Drop PHMSA distribution reports that duplicate a later
+Subject: [PATCH 1/3] Drop PHMSA distribution reports that duplicate a later
  filing
 
 Some systems appear in two reports for the same operator, state and
@@ -10,12 +10,12 @@ double counts the system. Keep the most recently filed report of each
 set with identical total miles of main and services; for the placeholder
 operator id 0, require the whole report to be identical.
 ---
- src/pudl/transform/phmsagas.py        | 89 ++++++++++++++++++++++++++-
+ src/pudl/transform/phmsagas.py        | 91 ++++++++++++++++++++++++++-
  tests/unit/transform/phmsagas_test.py | 40 ++++++++++++
- 2 files changed, 128 insertions(+), 1 deletion(-)
+ 2 files changed, 130 insertions(+), 1 deletion(-)
 
 diff --git a/src/pudl/transform/phmsagas.py b/src/pudl/transform/phmsagas.py
-index c8e3493..2536601 100644
+index c8e3493..f101222 100644
 --- a/src/pudl/transform/phmsagas.py
 +++ b/src/pudl/transform/phmsagas.py
 @@ -113,6 +113,9 @@ YEARLY_DISTRIBUTION_IDX_ISH = [
@@ -28,7 +28,7 @@ index c8e3493..2536601 100644
  INSTALL_DECADE_TOTAL_MISMATCHES = {
      "mains_miles": {"expected_mismatches": 43, "tolerance": 0.001},
      "services": {"expected_mismatches": 162, "tolerance": 0},
-@@ -261,6 +264,87 @@ def _assign_cols_from_patterns(
+@@ -261,6 +264,89 @@ def _assign_cols_from_patterns(
      return df
  
  
@@ -69,8 +69,10 @@ index c8e3493..2536601 100644
 +    unknown_operator = df["operator_id_phmsa"] == 0
 +    filed = pd.concat(
 +        [
-+            pd.to_datetime(df.get("filing_correction_date"), errors="coerce"),
-+            pd.to_datetime(df.get("filing_date"), errors="coerce"),
++            pd.to_datetime(df[col], errors="coerce")
++            if col in df.columns
++            else pd.Series(pd.NaT, index=df.index)
++            for col in ["filing_correction_date", "filing_date"]
 +        ],
 +        axis=1,
 +    ).max(axis=1)
@@ -116,7 +118,7 @@ index c8e3493..2536601 100644
  def backfill_zero_operator_id_phmsa(df: pd.DataFrame) -> pd.DataFrame:
      """Backfill some of the 0's in the operator_id_phmsa.
  
-@@ -301,7 +385,9 @@ def _core_phmsagas__yearly_distribution(
+@@ -301,7 +387,9 @@ def _core_phmsagas__yearly_distribution(
  ) -> pd.DataFrame:
      """Clean up the raw yearly distribution table for future transforms.
  
@@ -127,7 +129,7 @@ index c8e3493..2536601 100644
      """
      # there are a small number of records in the older years with a null operator id...
      # sigh. there are already a bunch of records with a placeholder id of 0. so we
-@@ -329,6 +415,7 @@ def _core_phmsagas__yearly_distribution(
+@@ -329,6 +417,7 @@ def _core_phmsagas__yearly_distribution(
          .pipe(standardize_na_values)
          .pipe(backfill_zero_operator_id_phmsa)
          .pipe(_dedupe_year_distribution_idx)
@@ -136,7 +138,7 @@ index c8e3493..2536601 100644
  
      return cleaned_raw
 diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
-index f5dcf61..8c98758 100644
+index 789d843..6095558 100644
 --- a/tests/unit/transform/phmsagas_test.py
 +++ b/tests/unit/transform/phmsagas_test.py
 @@ -9,6 +9,7 @@ from dagster import AssetCheckResult
@@ -147,9 +149,9 @@ index f5dcf61..8c98758 100644
      backfill_zero_operator_id_phmsa,
  )
  
-@@ -104,3 +105,42 @@ def test_core_yearly_distribution_strips_operating_state():
+@@ -106,3 +107,42 @@ def test_core_yearly_distribution_strips_operating_state():
+         "report_id"
      )
-     out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
      assert out["operating_state"].tolist() == ["TX", "TX OK", "CO"]
 +
 +
@@ -190,6 +192,3 @@ index f5dcf61..8c98758 100644
 +    # are only duplicates when identical (31/32), and the higher id is kept without
 +    # filing dates; 52 was filed before 51; reports with no mains are left alone.
 +    assert sorted(out.report_id) == [12, 21, 22, 32, 41, 42, 51, 61, 62]
--- 
-2.55.0.windows.3
-

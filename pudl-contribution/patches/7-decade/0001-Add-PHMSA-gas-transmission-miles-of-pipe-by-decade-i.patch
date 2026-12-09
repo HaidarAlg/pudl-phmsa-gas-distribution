@@ -1,0 +1,490 @@
+From 9bc1c028fd37ab80b3cca987433e2268b18e5d10 Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:51 +0000
+Subject: [PATCH] Add PHMSA gas transmission miles of pipe by decade installed
+
+Part J, from 2001, with dbt tests of the decades against the reported total and
+of the total against the miles by material, class location and pipe size.
+---
+ .../schema.yml                                | 101 ++++++++++++++++++
+ .../schema.human.yml                          |  87 +++++++++++++++
+ dbt/seeds/etl_full_row_counts.csv             |  25 +++++
+ docs/release_notes.rst                        |   4 +
+ docs/templates/phmsagas_child.rst.jinja       |   4 +
+ src/pudl/metadata/fields.py                   |  19 ++++
+ src/pudl/metadata/resources/phmsagas.py       |  49 +++++++++
+ src/pudl/transform/phmsagas_transmission.py   |  31 ++++++
+ .../transform/phmsagas_transmission_test.py   |  32 ++++++
+ 9 files changed, 352 insertions(+)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.human.yml
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.yml
+new file mode 100644
+index 0000000..b62d799
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.yml
+@@ -0,0 +1,101 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_install_decade
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: install_decade
++                value_column: miles
++                total_label: total_decades
++                tolerance: 1.0
++              config:
++                error_if: ">1"
++              description: |-
++                Miles by decade of installation must add up to the reported total for each report,
++                state, location and type of system.
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_material')
++                reference_row_condition: material = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">12"
++              description: |-
++                Total miles by decade (Part J) must match total miles by material (Part D) for the same
++                report, state, location and type of system.
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_class_location')
++                reference_row_condition: class_location = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">369"
++              description: Total miles by decade (Part J) must match total miles by class location (Part L).
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_nps')
++                reference_row_condition: nominal_pipe_size = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">120"
++              description: |-
++                Total miles by decade (Part J) must match total miles by nominal pipe size (Parts H and
++                I).
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: interstate_or_intrastate
++          - name: operating_state
++          - name: pipeline_location
++          - name: pipeline_system_type
++          - name: install_decade
++          - name: miles
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.human.yml
+new file mode 100644
+index 0000000..da8ecc1
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_install_decade/schema.human.yml
+@@ -0,0 +1,87 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_install_decade
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: install_decade
++                value_column: miles
++                total_label: total_decades
++                tolerance: 1.0
++              config:
++                error_if: ">1"
++              description: |-
++                Miles by decade of installation must add up to the reported total for each report, state, location and type of system.
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_material')
++                reference_row_condition: material = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">12"
++              description: |-
++                Total miles by decade (Part J) must match total miles by material (Part D) for the same report, state, location and type of system.
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_class_location')
++                reference_row_condition: class_location = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">369"
++              description: |-
++                Total miles by decade (Part J) must match total miles by class location (Part L).
++          - expect_grouped_sum_matches_reference:
++              arguments:
++                join_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                value_column: miles
++                row_condition: install_decade = 'total_decades'
++                reference_table_name: source('pudl', 'core_phmsagas__yearly_transmission_miles_by_nps')
++                reference_row_condition: nominal_pipe_size = 'total'
++                atol: 1.0
++                rtol: 0.01
++              config:
++                error_if: ">120"
++              description: |-
++                Total miles by decade (Part J) must match total miles by nominal pipe size (Parts H and I).
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index 9c01d64..1677a07 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2788,6 +2788,31 @@ core_phmsagas__yearly_transmission_miles_by_class_location,2022,39484
+ core_phmsagas__yearly_transmission_miles_by_class_location,2023,39397
+ core_phmsagas__yearly_transmission_miles_by_class_location,2024,38881
+ core_phmsagas__yearly_transmission_miles_by_class_location,2025,31195
++core_phmsagas__yearly_transmission_miles_by_install_decade,2001,53280
++core_phmsagas__yearly_transmission_miles_by_install_decade,2002,58158
++core_phmsagas__yearly_transmission_miles_by_install_decade,2003,58480
++core_phmsagas__yearly_transmission_miles_by_install_decade,2004,57080
++core_phmsagas__yearly_transmission_miles_by_install_decade,2005,59360
++core_phmsagas__yearly_transmission_miles_by_install_decade,2006,59960
++core_phmsagas__yearly_transmission_miles_by_install_decade,2007,59400
++core_phmsagas__yearly_transmission_miles_by_install_decade,2008,59840
++core_phmsagas__yearly_transmission_miles_by_install_decade,2009,62120
++core_phmsagas__yearly_transmission_miles_by_install_decade,2010,44763
++core_phmsagas__yearly_transmission_miles_by_install_decade,2011,48518
++core_phmsagas__yearly_transmission_miles_by_install_decade,2012,47299
++core_phmsagas__yearly_transmission_miles_by_install_decade,2013,45320
++core_phmsagas__yearly_transmission_miles_by_install_decade,2014,46068
++core_phmsagas__yearly_transmission_miles_by_install_decade,2015,45463
++core_phmsagas__yearly_transmission_miles_by_install_decade,2016,44950
++core_phmsagas__yearly_transmission_miles_by_install_decade,2017,68962
++core_phmsagas__yearly_transmission_miles_by_install_decade,2018,69926
++core_phmsagas__yearly_transmission_miles_by_install_decade,2019,70984
++core_phmsagas__yearly_transmission_miles_by_install_decade,2020,76131
++core_phmsagas__yearly_transmission_miles_by_install_decade,2021,75337
++core_phmsagas__yearly_transmission_miles_by_install_decade,2022,104958
++core_phmsagas__yearly_transmission_miles_by_install_decade,2023,107891
++core_phmsagas__yearly_transmission_miles_by_install_decade,2024,105591
++core_phmsagas__yearly_transmission_miles_by_install_decade,2025,75776
+ core_phmsagas__yearly_transmission_miles_by_material,2010,800
+ core_phmsagas__yearly_transmission_miles_by_material,2011,1600
+ core_phmsagas__yearly_transmission_miles_by_material,2012,87700
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index bb14056..86b0b7b 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -23,6 +23,10 @@ New Data
+ * Added :ref:`core_phmsagas__yearly_transmission_miles_by_material`, miles of gas
+   transmission and gathering pipe by material and corrosion protection since 2010
+   (Part D).
++* Added :ref:`core_phmsagas__yearly_transmission_miles_by_install_decade`, miles of
++  gas transmission and gathering pipe by decade of installation since 2001 (Part J),
++  with dbt tests that check its totals against the miles by material, class location
++  and pipe size.
+ 
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index b3731b1..cdebbaf 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -146,6 +146,10 @@ from 1990. Things to know:
+   of the form from 2010, but that page is nearly empty for 2010 and 2011; per-report
+   miles by material from 1990 are on the summary page of the raw data, not yet in
+   PUDL.
++* :ref:`core_phmsagas__yearly_transmission_miles_by_install_decade` is reported since
++  2001. The parts of the form disagree here too: total miles by decade of installation
++  differ from total miles by class location for 369 report parts, by nominal pipe size
++  for 120 and by material for 12.
+ 
+ Inconsistent categories
+ -----------------------
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index 485e3dd..d973554 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -11023,6 +11023,25 @@ elements which should be overridden need to be specified.
+ """
+ 
+ FIELD_METADATA_BY_RESOURCE: dict[str, dict[str, Any]] = {
++    "core_phmsagas__yearly_transmission_miles_by_install_decade": {
++        "install_decade": {
++            "description": (
++                "The decade the gas transmission or gathering pipe was installed, "
++                "unknown_decade, or total_decades for the total over all decades."
++            ),
++        },
++        "operating_state": {
++            "description": (
++                "Two-letter postal abbreviation for the state or territory the pipe is "
++                "in, an outer continental shelf region for offshore pipe (OCS_GULF, "
++                "OCS_PACIFIC, OCS_ATLANTIC), or before 2001 a space-separated list of "
++                "states."
++            ),
++        },
++        "miles": {
++            "description": "Miles of pipe at the end of the year.",
++        },
++    },
+     "core_phmsagas__yearly_transmission_miles_by_material": {
+         "material": {
+             "description": (
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index c4c361e..bc902f3 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -115,6 +115,7 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                 # Gas transmission reports are numbered separately.
+                 "exclude": [
+                     "core_phmsagas__yearly_transmission_operators",
++                    "core_phmsagas__yearly_transmission_miles_by_install_decade",
+                     "core_phmsagas__yearly_transmission_miles_by_material",
+                     "core_phmsagas__yearly_transmission_miles_by_class_location",
+                     "core_phmsagas__yearly_transmission_miles_by_nps",
+@@ -385,6 +386,54 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_miles_by_install_decade": {
++        "description": {
++            "additional_summary_text": (
++                "miles of gas transmission and gathering pipe by decade of installation."
++            ),
++            "additional_source_text": "(Part J - Miles of Pipe by Decade Installed)",
++            "usage_warnings": [
++                {
++                    "type": "custom",
++                    "description": (
++                        "The rows labelled total are the operator's reported total over "
++                        "the other categories of the same location and type of system. "
++                        "Leave them out when summing."
++                    ),
++                },
++            ],
++            "additional_details_text": (
++                "Each report covers one operator, commodity group and interstate or intrastate system; the miles are broken down by state, onshore or offshore, and by type of system: transmission, or gathering (split into types A, B and C on the 2022 and later forms). Reported since 2001."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "install_decade",
++                "miles",
++            ],
++            "primary_key": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "install_decade",
++            ],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+     "core_phmsagas__yearly_transmission_miles_by_material": {
+         "description": {
+             "additional_summary_text": (
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index 59c11f0..d1ee285 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -12,6 +12,8 @@ of the report broken down by state. PUDL extracts 14 pages of these reports
+   of pipe by onshore or offshore location, type of system and class location.
+ * :func:`core_phmsagas__yearly_transmission_miles_by_material` (Part D): miles of
+   pipe by onshore or offshore location, type of system and material.
++* :func:`core_phmsagas__yearly_transmission_miles_by_install_decade` (Part J): miles
++  of pipe by onshore or offshore location, type of system and decade installed.
+ 
+ The raw pages are wide, with one column per combination of location, system and
+ category, e.g. ``onshore_type_a_gathering_pipe_plastic_miles``. Each table is melted
+@@ -83,6 +85,12 @@ LOCATION = r"(?P<location>onshore|offshore|total)"
+ GATHERING_TYPE = r"(?:(?P<gathering_type>type_[abc])_)?"
+ SYSTEM = r"(?P<system>transmission|gathering|total)"
+ 
++DECADE_PATTERN = (
++    rf"^{LOCATION}_{GATHERING_TYPE}"
++    r"(?:(?P<system_a>transmission|gathering|total)_"
++    r"(?P<category_a>unknown|pre_1940|\d{4}_\d{4}|total)"
++    r"|(?P<category_b>total)_(?P<system_b>transmission|gathering|total))_miles$"
++)
+ MATERIAL_PATTERN = (
+     rf"^{LOCATION}_{GATHERING_TYPE}{SYSTEM}_pipe_"
+     r"(?P<category>steel_cathodically_(?:un)?protected_(?:bare|coated)"
+@@ -309,6 +317,29 @@ def core_phmsagas__yearly_transmission_operators(
+     return out.convert_dtypes()
+ 
+ 
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_miles_by_install_decade(
++    raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_decade_installed: pd.DataFrame,
++) -> pd.DataFrame:
++    """Miles of transmission and gathering pipe by decade of installation (Part J)."""
++    long = melt_quantities(
++        _report_frame(
++            raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_decade_installed
++        ),
++        DECADE_PATTERN,
++        "miles",
++    )
++    long["system"] = long["system_a"].fillna(long["system_b"])
++    long["category"] = long["category_a"].fillna(long["category_b"])
++    decades = long["category"].str.extract(r"^(\d{3})\d_\d{4}$")[0]
++    long["category"] = long["category"].mask(decades.notna(), decades + "0s")
++    return tidy_miles(
++        long,
++        "install_decade",
++        {"unknown": "unknown_decade", "total": "total_decades"},
++    )
++
++
+ @asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
+ def core_phmsagas__yearly_transmission_miles_by_material(
+     raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_material: pd.DataFrame,
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index 4051cf2..0988421 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -7,6 +7,7 @@ import pandas as pd
+ from pudl.transform.phmsagas_transmission import (
+     clean_report_columns,
+     core_phmsagas__yearly_transmission_miles_by_class_location,
++    core_phmsagas__yearly_transmission_miles_by_install_decade,
+     core_phmsagas__yearly_transmission_miles_by_material,
+     core_phmsagas__yearly_transmission_miles_by_nps,
+     core_phmsagas__yearly_transmission_operators,
+@@ -38,6 +39,37 @@ def test_clean_report_columns():
+     assert row["operating_state"] == "TX"
+ 
+ 
++def test_miles_by_install_decade():
++    """Decades are renamed; onshore+offshore and all-system aggregates are dropped."""
++    raw = _report(
++        onshore_transmission_1960_1969_miles=100.0,
++        onshore_transmission_unknown_miles=5.0,
++        onshore_total_transmission_miles=105.0,
++        offshore_transmission_1960_1969_miles=None,  # not reported: dropped
++        total_transmission_1960_1969_miles=100.0,  # onshore + offshore: dropped
++        onshore_type_a_gathering_2020_2029_miles=2.0,
++        total_total_total_miles=107.0,  # dropped
++    )
++    out = cast(
++        pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_install_decade(raw)
++    )
++    got = set(
++        zip(
++            out.pipeline_location,
++            out.pipeline_system_type,
++            out.install_decade,
++            out.miles,
++            strict=True,
++        )
++    )
++    assert got == {
++        ("onshore", "transmission", "1960s", 100.0),
++        ("onshore", "transmission", "unknown_decade", 5.0),
++        ("onshore", "transmission", "total_decades", 105.0),
++        ("onshore", "gathering_type_a", "2020s", 2.0),
++    }
++
++
+ def test_miles_by_material():
+     """Steel materials take the names used for distribution pipe."""
+     raw = _report(

@@ -1,0 +1,533 @@
+From 6e687b9a8a03c2235825ff658e647d85aa80525d Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:39 +0000
+Subject: [PATCH] Add PHMSA gas transmission miles of pipe by nominal pipe size
+
+Parts H and I, from 1990, broken down by state, onshore or offshore, and
+transmission or gathering pipe, with the melting helpers the other miles-of-pipe
+tables reuse and a dbt test of the sizes against the reported total.
+---
+ .../schema.yml                                |  40 +++++++
+ .../schema.human.yml                          |  27 +++++
+ dbt/seeds/etl_full_row_counts.csv             |  36 ++++++
+ docs/release_notes.rst                        |   4 +
+ docs/templates/phmsagas_child.rst.jinja       |  18 +++
+ src/pudl/metadata/fields.py                   |  51 ++++++++
+ src/pudl/metadata/resources/phmsagas.py       |  49 ++++++++
+ src/pudl/transform/phmsagas_transmission.py   | 113 ++++++++++++++++++
+ .../transform/phmsagas_transmission_test.py   |  30 +++++
+ 9 files changed, 368 insertions(+)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.human.yml
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.yml
+new file mode 100644
+index 0000000..d4942d1
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.yml
+@@ -0,0 +1,40 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_nps
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: nominal_pipe_size
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              config:
++                error_if: ">28"
++              description: |-
++                Miles by nominal pipe size must add up to the reported total for each report, state,
++                location and type of system.
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: interstate_or_intrastate
++          - name: operating_state
++          - name: pipeline_location
++          - name: pipeline_system_type
++          - name: nominal_pipe_size
++          - name: miles
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.human.yml
+new file mode 100644
+index 0000000..bdbda27
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_nps/schema.human.yml
+@@ -0,0 +1,27 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_nps
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: nominal_pipe_size
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              config:
++                error_if: ">28"
++              description: |-
++                Miles by nominal pipe size must add up to the reported total for each report, state, location and type of system.
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index 7fa30ca..be323fd 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2763,6 +2763,42 @@ core_phmsagas__yearly_distribution_operators,2022,1451
+ core_phmsagas__yearly_distribution_operators,2023,1443
+ core_phmsagas__yearly_distribution_operators,2024,1439
+ core_phmsagas__yearly_distribution_operators,2025,1442
++core_phmsagas__yearly_transmission_miles_by_nps,1990,30730
++core_phmsagas__yearly_transmission_miles_by_nps,1991,30166
++core_phmsagas__yearly_transmission_miles_by_nps,1992,28371
++core_phmsagas__yearly_transmission_miles_by_nps,1993,28330
++core_phmsagas__yearly_transmission_miles_by_nps,1994,32776
++core_phmsagas__yearly_transmission_miles_by_nps,1995,34438
++core_phmsagas__yearly_transmission_miles_by_nps,1996,31266
++core_phmsagas__yearly_transmission_miles_by_nps,1997,37878
++core_phmsagas__yearly_transmission_miles_by_nps,1998,31850
++core_phmsagas__yearly_transmission_miles_by_nps,1999,32449
++core_phmsagas__yearly_transmission_miles_by_nps,2000,32580
++core_phmsagas__yearly_transmission_miles_by_nps,2001,37296
++core_phmsagas__yearly_transmission_miles_by_nps,2002,40712
++core_phmsagas__yearly_transmission_miles_by_nps,2003,40936
++core_phmsagas__yearly_transmission_miles_by_nps,2004,39956
++core_phmsagas__yearly_transmission_miles_by_nps,2005,41552
++core_phmsagas__yearly_transmission_miles_by_nps,2006,41972
++core_phmsagas__yearly_transmission_miles_by_nps,2007,41580
++core_phmsagas__yearly_transmission_miles_by_nps,2008,41888
++core_phmsagas__yearly_transmission_miles_by_nps,2009,43484
++core_phmsagas__yearly_transmission_miles_by_nps,2010,67444
++core_phmsagas__yearly_transmission_miles_by_nps,2011,73049
++core_phmsagas__yearly_transmission_miles_by_nps,2012,73770
++core_phmsagas__yearly_transmission_miles_by_nps,2013,74674
++core_phmsagas__yearly_transmission_miles_by_nps,2014,77723
++core_phmsagas__yearly_transmission_miles_by_nps,2015,78330
++core_phmsagas__yearly_transmission_miles_by_nps,2016,78472
++core_phmsagas__yearly_transmission_miles_by_nps,2017,124246
++core_phmsagas__yearly_transmission_miles_by_nps,2018,128712
++core_phmsagas__yearly_transmission_miles_by_nps,2019,130523
++core_phmsagas__yearly_transmission_miles_by_nps,2020,129980
++core_phmsagas__yearly_transmission_miles_by_nps,2021,128079
++core_phmsagas__yearly_transmission_miles_by_nps,2022,143057
++core_phmsagas__yearly_transmission_miles_by_nps,2023,141711
++core_phmsagas__yearly_transmission_miles_by_nps,2024,137297
++core_phmsagas__yearly_transmission_miles_by_nps,2025,124171
+ core_phmsagas__yearly_transmission_operators,1990,1104
+ core_phmsagas__yearly_transmission_operators,1991,1209
+ core_phmsagas__yearly_transmission_operators,1992,1182
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index 1ef598f..fb24a83 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -14,6 +14,10 @@ New Data
+ * Began integrating the PHMSA gas transmission and gathering annual report (Form
+   F 7100.2-1) with :ref:`core_phmsagas__yearly_transmission_operators`: the reports
+   filed since 1990 and the operators that filed them (Part A).
++* Added :ref:`core_phmsagas__yearly_transmission_miles_by_nps`, miles of gas
++  transmission and gathering pipe by nominal pipe size since 1990 (Parts H and I),
++  by state, onshore or offshore, and transmission or gathering pipe (types A, B and C
++  from 2022), with dbt tests that check the sizes against the reported total.
+ 
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index 39a3aed..0e91d49 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -121,6 +121,24 @@ from 1990. Things to know:
+   state and, from 2010, once per interstate or intrastate part, so the first
+   non-empty value of each column is kept. Office addresses are only reported in
+   1990-2009 and parent company names in 2010-2011.
++* The tables of miles of pipe break each report down by state, onshore or offshore,
++  and type of system. They are keyed on ``report_id``, ``report_date``,
++  ``operator_id_phmsa``, ``interstate_or_intrastate`` and ``operating_state``: from
++  2010 a report is split into interstate and intrastate parts (before 2010
++  ``interstate_or_intrastate`` is ``all``), and in 1990-1993 some report ids are
++  shared by more than one operator.
++* States are reported as names, postal codes or, offshore, outer continental shelf
++  regions (``OCS_GULF``, which covers both the Gulf of Mexico and its 2025 name, Gulf of
++  America, ``OCS_PACIFIC`` and ``OCS_ATLANTIC``). Before 2001 a report could list several
++  states, kept as a space-separated list. On each page that goes back to 1990, about 700
++  rows from the 1990s whose state could not be read (e.g. ``NB``, ``TS``, ``OFFSHORE`` or
++  a ZIP code) are dropped, as are about 20 rows from 1990-1993 and 2000 that repeat a
++  report and state.
++* Onshore gathering pipe is split into types A, B and C (49 CFR 192.8). Type C, the
++  newly regulated rural gathering lines, is reported from 2022 and adds about 95,000
++  miles, a third of the size of the transmission system (about 300,000 miles).
++* :ref:`core_phmsagas__yearly_transmission_miles_by_nps` uses five size ranges before
++  2010 and lists each size since then.
+ 
+ Inconsistent categories
+ -----------------------
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index 84058bd..cd057ac 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -5426,6 +5426,14 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         "type": "string",
+         "description": "New Source Review permit number.",
+     },
++    "nominal_pipe_size": {
++        "type": "string",
++        "description": (
++            "Nominal pipe size (NPS), the diameter of the pipe in inches, or a range of "
++            "sizes (e.g. 4_to_10), unknown, other (a size the form does not list), or "
++            "total over all sizes."
++        ),
++    },
+     "non_amr_ami": {
+         "type": "integer",
+         "description": (
+@@ -6415,10 +6423,32 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         "type": "string",
+         "description": "Phone number for utility contact 2.",
+     },
++    "pipeline_location": {
++        "type": "string",
++        "description": "Whether the pipe is onshore or offshore, or all for both together.",
++        "constraints": {"enum": ["onshore", "offshore", "all"]},
++    },
+     "pipeline_notes": {
+         "type": "string",
+         "description": "Additional owner or operator of natural gas pipeline.",
+     },
++    "pipeline_system_type": {
++        "type": "string",
++        "description": (
++            "Type of gas pipeline: transmission, or gathering. From 2022 onshore gathering "
++            "pipe is reported as type A, B or C (gathering_type_a, gathering_type_b, "
++            "gathering_type_c), as defined in 49 CFR 192.8."
++        ),
++        "constraints": {
++            "enum": [
++                "transmission",
++                "gathering",
++                "gathering_type_a",
++                "gathering_type_b",
++                "gathering_type_c",
++            ]
++        },
++    },
+     "place_name": {
+         "type": "string",
+         "description": (
+@@ -10300,6 +10330,14 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+             }
+         },
+     },
++    "interstate_or_intrastate": {
++        "type": "string",
++        "description": (
++            "Whether a gas transmission or gathering report covers interstate or "
++            "intrastate pipelines, or all for reports before 2010, which were not split."
++        ),
++        "constraints": {"enum": ["interstate", "intrastate", "all"]},
++    },
+     "interstate_states": {
+         "type": "string",
+         "description": "States crossed by the interstate pipelines a gas transmission or gathering report covers, as reported.",
+@@ -10977,6 +11015,19 @@ elements which should be overridden need to be specified.
+ """
+ 
+ FIELD_METADATA_BY_RESOURCE: dict[str, dict[str, Any]] = {
++    "core_phmsagas__yearly_transmission_miles_by_nps": {
++        "operating_state": {
++            "description": (
++                "Two-letter postal abbreviation for the state or territory the pipe is "
++                "in, an outer continental shelf region for offshore pipe (OCS_GULF, "
++                "OCS_PACIFIC, OCS_ATLANTIC), or before 2001 a space-separated list of "
++                "states."
++            ),
++        },
++        "miles": {
++            "description": "Miles of pipe at the end of the year.",
++        },
++    },
+     "core_phmsagas__yearly_distribution_by_install_decade": {
+         "commodity": {
+             "constraints": {"enum": COMMODITY_TYPES_PHMSAGAS},
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index 81d8b73..3b17c24 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -115,6 +115,7 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                 # Gas transmission reports are numbered separately.
+                 "exclude": [
+                     "core_phmsagas__yearly_transmission_operators",
++                    "core_phmsagas__yearly_transmission_miles_by_nps",
+                 ],
+             },
+         },
+@@ -382,4 +383,52 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_miles_by_nps": {
++        "description": {
++            "additional_summary_text": (
++                "miles of gas transmission and gathering pipe by nominal pipe size."
++            ),
++            "additional_source_text": "(Part H - Transmission Pipe by Nominal Pipe Size; Part I - Gathering Pipe by Nominal Pipe Size)",
++            "usage_warnings": [
++                {
++                    "type": "custom",
++                    "description": (
++                        "The rows labelled total are the operator's reported total over "
++                        "the other categories of the same location and type of system. "
++                        "Leave them out when summing."
++                    ),
++                },
++            ],
++            "additional_details_text": (
++                "Each report covers one operator, commodity group and interstate or intrastate system; the miles are broken down by state, onshore or offshore, and by type of system: transmission, or gathering (split into types A, B and C on the 2022 and later forms). Nominal pipe size (NPS) is the pipe's diameter in inches. Before 2010 the form used five size ranges; since then it lists each size."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "nominal_pipe_size",
++                "miles",
++            ],
++            "primary_key": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "nominal_pipe_size",
++            ],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+ }
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index 20d45b4..51a66a7 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -6,8 +6,19 @@ of the report broken down by state. PUDL extracts 14 pages of these reports
+ (:mod:`pudl.extract.phmsagas`); this module turns some of them into tidy tables:
+ 
+ * :func:`core_phmsagas__yearly_transmission_operators`: one row per report.
++* :func:`core_phmsagas__yearly_transmission_miles_by_nps` (Parts H and I): miles of
++  pipe by onshore or offshore location, type of system and nominal pipe size.
++
++The raw pages are wide, with one column per combination of location, system and
++category, e.g. ``onshore_type_a_gathering_pipe_plastic_miles``. Each table is melted
++with a regular expression that names the parts of the column name. Columns that only
++add up others (onshore plus offshore, or all systems) are dropped; each table keeps the
++operator's reported total over its own category, so the categories can be checked
++against it.
+ """
+ 
++import re
++
+ import pandas as pd
+ from dagster import asset
+ 
+@@ -62,6 +73,18 @@ INTERSTATE_OR_INTRASTATE = {
+     "intra": "intrastate",
+ }
+ 
++# The location, the type of system and, for gathering pipe reported on the 2022 and
++# later forms, the type of gathering line (A, B or C), as they appear in column names.
++LOCATION = r"(?P<location>onshore|offshore|total)"
++GATHERING_TYPE = r"(?:(?P<gathering_type>type_[abc])_)?"
++SYSTEM = r"(?P<system>transmission|gathering|total)"
++
++NPS_PATTERN = (
++    rf"^{LOCATION}_{GATHERING_TYPE}{SYSTEM}_pipe_"
++    r"(?P<category>unknown_size|nps_\d+(?:_or_less|_to_\d+|_and_over)?"
++    r"|other_size_total|other_size|total)_miles$"
++)
++
+ 
+ def clean_report_columns(raw: pd.DataFrame) -> pd.DataFrame:
+     """Standardize the columns that identify a report on every transmission page."""
+@@ -118,6 +141,59 @@ def clean_report_columns(raw: pd.DataFrame) -> pd.DataFrame:
+     return df
+ 
+ 
++def melt_quantities(df: pd.DataFrame, pattern: str, value_name: str) -> pd.DataFrame:
++    """Melt the wide columns matching pattern into one row per named part.
++
++    The pattern's named groups become columns of the result. Empty cells are dropped:
++    a column that a form version does not have is empty for that year.
++    """
++    regex = re.compile(pattern)
++    value_cols = [c for c in df.columns if regex.match(c)]
++    id_cols = [c for c in REPORT_COLUMNS if c in df.columns]
++    long = df[id_cols + value_cols].melt(
++        id_vars=id_cols, var_name="source_column", value_name=value_name
++    )
++    long[value_name] = pd.to_numeric(long[value_name], errors="coerce")
++    long = long.dropna(subset=[value_name])
++    parts = long["source_column"].str.extract(regex)
++    return pd.concat(
++        [
++            long.drop(columns="source_column").reset_index(drop=True),
++            parts.reset_index(drop=True),
++        ],
++        axis=1,
++    )
++
++
++def system_type(parts: pd.DataFrame) -> pd.Series:
++    """Transmission, gathering, or gathering of type A, B or C (2022 form onward)."""
++    gathering_type = parts["gathering_type"].astype("string")
++    return (
++        parts["system"]
++        .astype("string")
++        .where(gathering_type.isna(), "gathering_" + gathering_type)
++    )
++
++
++def tidy_miles(
++    long: pd.DataFrame, category_name: str, categories: dict[str, str] | None = None
++) -> pd.DataFrame:
++    """Drop the aggregate rows and name the columns of a miles-of-pipe table."""
++    long = long[(long["location"] != "total") & (long["system"] != "total")].copy()
++    long["pipeline_location"] = long["location"].astype("string")
++    long["pipeline_system_type"] = system_type(long)
++    long[category_name] = long["category"].replace(categories or {}).astype("string")
++    return long[
++        [
++            *REPORT_COLUMNS,
++            "pipeline_location",
++            "pipeline_system_type",
++            category_name,
++            "miles",
++        ]
++    ].reset_index(drop=True)
++
++
+ REPORT_KEY = [
+     "report_id",
+     "report_date",
+@@ -212,3 +288,40 @@ def core_phmsagas__yearly_transmission_operators(
+         .first()
+     )
+     return out.convert_dtypes()
++
++
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_miles_by_nps(
++    raw_phmsagas__yearly_transmission_pipe_miles_by_nps: pd.DataFrame,
++    raw_phmsagas__yearly_gathering_pipe_miles_by_nps: pd.DataFrame,
++) -> pd.DataFrame:
++    """Miles of pipe by nominal pipe size (Part H transmission, Part I gathering).
++
++    Nominal pipe size (NPS) is the pipe's diameter in inches. Before 2010 the form used
++    five size ranges; since then it lists each size. ``other`` is pipe of a size the
++    form does not list, which the operator describes separately.
++    """
++    long = pd.concat(
++        [
++            melt_quantities(_report_frame(raw), NPS_PATTERN, "miles")
++            for raw in (
++                raw_phmsagas__yearly_transmission_pipe_miles_by_nps,
++                raw_phmsagas__yearly_gathering_pipe_miles_by_nps,
++            )
++        ],
++        ignore_index=True,
++    )
++    # Type C gathering pipe has both an "other size" and an "other size total" column on
++    # some forms; keep the total where both are reported.
++    long["category"] = long["category"].replace({"other_size_total": "other"})
++    long = long.sort_values("category").drop_duplicates(
++        subset=[*REPORT_COLUMNS, "location", "gathering_type", "system", "category"]
++    )
++    long["category"] = long["category"].replace({"other_size": "other"})
++    long = long.drop_duplicates(
++        subset=[*REPORT_COLUMNS, "location", "gathering_type", "system", "category"],
++        keep="first",
++    )
++    sizes = long["category"].str.replace(r"^nps_", "", regex=True)
++    long["category"] = sizes.replace({"unknown_size": "unknown"})
++    return tidy_miles(long, "nominal_pipe_size")
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index 2a5e2a3..5eeee28 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -6,6 +6,7 @@ import pandas as pd
+ 
+ from pudl.transform.phmsagas_transmission import (
+     clean_report_columns,
++    core_phmsagas__yearly_transmission_miles_by_nps,
+     core_phmsagas__yearly_transmission_operators,
+ )
+ 
+@@ -100,3 +101,32 @@ def test_operators():
+     assert row["office_zip"] == "07702"
+     assert row["headquarters_zip"] == "77002"
+     assert row["report_filing_type"] == "Original"
++
++
++def test_miles_by_nps():
++    """Sizes lose their nps_ prefix; type C gathering keeps its "other size" total."""
++    transmission = _report(
++        onshore_transmission_pipe_nps_4_or_less_miles=10.0,
++        onshore_transmission_pipe_nps_36_miles=5.0,
++        onshore_transmission_pipe_unknown_size_miles=1.0,
++        onshore_transmission_pipe_total_miles=16.0,
++        total_transmission_pipe_total_miles=16.0,  # onshore + offshore: dropped
++    )
++    gathering = _report(
++        onshore_type_c_gathering_pipe_other_size_miles=2.0,
++        onshore_type_c_gathering_pipe_other_size_total_miles=3.0,
++    )
++    out = cast(
++        pd.DataFrame,
++        core_phmsagas__yearly_transmission_miles_by_nps(transmission, gathering),
++    )
++    got = set(
++        zip(out.pipeline_system_type, out.nominal_pipe_size, out.miles, strict=True)
++    )
++    assert got == {
++        ("transmission", "4_or_less", 10.0),
++        ("transmission", "36", 5.0),
++        ("transmission", "unknown", 1.0),
++        ("transmission", "total", 16.0),
++        ("gathering_type_c", "other", 3.0),
++    }

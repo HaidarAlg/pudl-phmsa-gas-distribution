@@ -1,7 +1,7 @@
-From 573403ec026d2122aebf57787a2f5a5a4a8b5f24 Mon Sep 17 00:00:00 2001
+From 6f4704fc3cba9d9fd01e341ebf5540c28e376dd2 Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 23:43:06 +0000
-Subject: [PATCH 07/13] Tighten PHMSA distribution thresholds and document
+Subject: [PATCH 3/3] Tighten PHMSA distribution thresholds and document
  dropped duplicates
 
 With duplicate reports dropped, fewer known cases remain for the
@@ -62,7 +62,7 @@ index 939f117..88b4331 100644
                  Total miles of main in the material-and-size breakdown (Part B3) must match the total
                  miles of main reported by material (Part B1) for the same report. The two disagree often
 diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
-index 049ac02..a84583d 100644
+index 8191982..fd3c4ee 100644
 --- a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
 +++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
 @@ -31,7 +31,7 @@ sources:
@@ -78,8 +78,8 @@ index 049ac02..a84583d 100644
                  rtol: 0.01
                  require_reference_match: true
                config:
--                error_if: ">219"
-+                error_if: ">214"
+-                error_if: ">215"
++                error_if: ">210"
                description: |-
                  Number of services summed over decades of installation (Part B4) must match the total
                  number of services reported by material (Part B1) for the same report.
@@ -128,7 +128,7 @@ index 80fdecf..56519e7 100644
                  Total miles of main in the material-and-size breakdown (Part B3) must match the
                  total miles of main reported by material (Part B1) for the same report. The two
 diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
-index 2dfb66d..f815898 100644
+index 7b06c2a..e57ce61 100644
 --- a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
 +++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
 @@ -19,7 +19,7 @@ sources:
@@ -144,16 +144,16 @@ index 2dfb66d..f815898 100644
                  rtol: 0.01
                  require_reference_match: true
                config:
--                error_if: ">219"
-+                error_if: ">214"
+-                error_if: ">215"
++                error_if: ">210"
                description: |-
                  Number of services summed over decades of installation (Part B4) must match the
                  total number of services reported by material (Part B1) for the same report.
 diff --git a/docs/release_notes.rst b/docs/release_notes.rst
-index 4b79a94..1bc8b8f 100644
+index 863367f..852c9f2 100644
 --- a/docs/release_notes.rst
 +++ b/docs/release_notes.rst
-@@ -117,6 +117,11 @@ New Data Tests & Validations
+@@ -28,6 +28,11 @@ New Data Tests & Validations
  Bug Fixes & Data Cleaning
  ^^^^^^^^^^^^^^^^^^^^^^^^^
  
@@ -166,7 +166,7 @@ index 4b79a94..1bc8b8f 100644
    Every state in the 1994-1997 data was padded to 40 characters (``"TX"`` followed by
    38 spaces), so grouping or joining those years by state silently failed.
 diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
-index cb8d575..969dd24 100644
+index d49d2db..ff13b24 100644
 --- a/docs/templates/phmsagas_child.rst.jinja
 +++ b/docs/templates/phmsagas_child.rst.jinja
 @@ -67,13 +67,18 @@ is NULL for every report from 1970-1977, nearly every report from 1978-1979, and
@@ -204,15 +204,12 @@ index cb8d575..969dd24 100644
    in 1993 the material-and-size total is about 71,000 miles larger nationally. They
    agree in every report from 2007 onward.
 -* Parts B1 and B4 disagree on miles of main for 116 reports, all from 2004-2012, and on
--  the number of services for 219 reports, all but 9 of them from 2004-2012.
+-  the number of services for 215 reports, all but 5 of them from 2004-2012.
 +* Parts B1 and B4 disagree on miles of main for 110 reports, all from 2004-2012, and on
-+  the number of services for 214 reports, all but 9 of them from 2004-2012.
++  the number of services for 210 reports, all but 5 of them from 2004-2012.
  * Within Part B1, the materials add up to the reported total in every report from 1984
 -  onward except 6 (miles of main) and 8 (services). One 1993 report (operator 7248, CO)
 +  onward except 5 (miles of main) and 8 (services). One 1993 report (operator 7248, CO)
    gives a total of 20,343 miles but only 3 miles by material.
  * Before 1984 the form only broke out cathodically protected steel; the other
    materials were included in the total only, so the materials do not add up to the
--- 
-2.55.0.windows.3
-

@@ -1,0 +1,355 @@
+From 90358785f2b7c62360edc6f05cfbf0c9e7d5de39 Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:41 +0000
+Subject: [PATCH] Add PHMSA gas transmission miles of pipe by class location
+
+Part L, from 2001, with a dbt test of the classes against the reported total.
+---
+ .../schema.yml                                | 40 +++++++++++++++
+ .../schema.human.yml                          | 27 ++++++++++
+ dbt/seeds/etl_full_row_counts.csv             | 25 ++++++++++
+ docs/release_notes.rst                        |  2 +
+ docs/templates/phmsagas_child.rst.jinja       |  3 ++
+ src/pudl/metadata/fields.py                   | 21 ++++++++
+ src/pudl/metadata/resources/phmsagas.py       | 49 +++++++++++++++++++
+ src/pudl/transform/phmsagas_transmission.py   | 26 ++++++++++
+ .../transform/phmsagas_transmission_test.py   | 18 +++++++
+ 9 files changed, 211 insertions(+)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.human.yml
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.yml
+new file mode 100644
+index 0000000..f826d0c
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.yml
+@@ -0,0 +1,40 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_class_location
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: class_location
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              config:
++                error_if: ">2"
++              description: |-
++                Miles by class location must add up to the reported total for each report, state,
++                location and type of system.
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: interstate_or_intrastate
++          - name: operating_state
++          - name: pipeline_location
++          - name: pipeline_system_type
++          - name: class_location
++          - name: miles
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.human.yml
+new file mode 100644
+index 0000000..5c21cb1
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_class_location/schema.human.yml
+@@ -0,0 +1,27 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_class_location
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: class_location
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              config:
++                error_if: ">2"
++              description: |-
++                Miles by class location must add up to the reported total for each report, state, location and type of system.
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index be323fd..b007aa7 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2763,6 +2763,31 @@ core_phmsagas__yearly_distribution_operators,2022,1451
+ core_phmsagas__yearly_distribution_operators,2023,1443
+ core_phmsagas__yearly_distribution_operators,2024,1439
+ core_phmsagas__yearly_distribution_operators,2025,1442
++core_phmsagas__yearly_transmission_miles_by_class_location,2001,15984
++core_phmsagas__yearly_transmission_miles_by_class_location,2002,17448
++core_phmsagas__yearly_transmission_miles_by_class_location,2003,17544
++core_phmsagas__yearly_transmission_miles_by_class_location,2004,17124
++core_phmsagas__yearly_transmission_miles_by_class_location,2005,17808
++core_phmsagas__yearly_transmission_miles_by_class_location,2006,17988
++core_phmsagas__yearly_transmission_miles_by_class_location,2007,17820
++core_phmsagas__yearly_transmission_miles_by_class_location,2008,17952
++core_phmsagas__yearly_transmission_miles_by_class_location,2009,18636
++core_phmsagas__yearly_transmission_miles_by_class_location,2010,16255
++core_phmsagas__yearly_transmission_miles_by_class_location,2011,17320
++core_phmsagas__yearly_transmission_miles_by_class_location,2012,16037
++core_phmsagas__yearly_transmission_miles_by_class_location,2013,16000
++core_phmsagas__yearly_transmission_miles_by_class_location,2014,16422
++core_phmsagas__yearly_transmission_miles_by_class_location,2015,16266
++core_phmsagas__yearly_transmission_miles_by_class_location,2016,16279
++core_phmsagas__yearly_transmission_miles_by_class_location,2017,30568
++core_phmsagas__yearly_transmission_miles_by_class_location,2018,32117
++core_phmsagas__yearly_transmission_miles_by_class_location,2019,32754
++core_phmsagas__yearly_transmission_miles_by_class_location,2020,32972
++core_phmsagas__yearly_transmission_miles_by_class_location,2021,32825
++core_phmsagas__yearly_transmission_miles_by_class_location,2022,39484
++core_phmsagas__yearly_transmission_miles_by_class_location,2023,39397
++core_phmsagas__yearly_transmission_miles_by_class_location,2024,38881
++core_phmsagas__yearly_transmission_miles_by_class_location,2025,31195
+ core_phmsagas__yearly_transmission_miles_by_nps,1990,30730
+ core_phmsagas__yearly_transmission_miles_by_nps,1991,30166
+ core_phmsagas__yearly_transmission_miles_by_nps,1992,28371
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index fb24a83..8a0b189 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -18,6 +18,8 @@ New Data
+   transmission and gathering pipe by nominal pipe size since 1990 (Parts H and I),
+   by state, onshore or offshore, and transmission or gathering pipe (types A, B and C
+   from 2022), with dbt tests that check the sizes against the reported total.
++* Added :ref:`core_phmsagas__yearly_transmission_miles_by_class_location`, miles of
++  gas transmission and gathering pipe by class location since 2001 (Part L).
+ 
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index 0e91d49..6395999 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -139,6 +139,9 @@ from 1990. Things to know:
+   miles, a third of the size of the transmission system (about 300,000 miles).
+ * :ref:`core_phmsagas__yearly_transmission_miles_by_nps` uses five size ranges before
+   2010 and lists each size since then.
++* :ref:`core_phmsagas__yearly_transmission_miles_by_class_location` is reported since
++  2001. Class locations 1 to 4 describe the population density along the pipe, from
++  rural to dense urban (49 CFR 192.5).
+ 
+ Inconsistent categories
+ -----------------------
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index cd057ac..fd5b846 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -9884,6 +9884,14 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         "type": "string",
+         "description": "Description of terms that provide for the continuation of the contract.",
+     },
++    "class_location": {
++        "type": "string",
++        "description": (
++            "Class location of the pipe under 49 CFR 192.5, from 1 (rural) to 4 (dense "
++            "urban), or total for the operator's reported total over all classes."
++        ),
++        "constraints": {"enum": ["class_1", "class_2", "class_3", "class_4", "total"]},
++    },
+     "class_name": {
+         "type": "string",
+         "description": (
+@@ -11015,6 +11023,19 @@ elements which should be overridden need to be specified.
+ """
+ 
+ FIELD_METADATA_BY_RESOURCE: dict[str, dict[str, Any]] = {
++    "core_phmsagas__yearly_transmission_miles_by_class_location": {
++        "operating_state": {
++            "description": (
++                "Two-letter postal abbreviation for the state or territory the pipe is "
++                "in, an outer continental shelf region for offshore pipe (OCS_GULF, "
++                "OCS_PACIFIC, OCS_ATLANTIC), or before 2001 a space-separated list of "
++                "states."
++            ),
++        },
++        "miles": {
++            "description": "Miles of pipe at the end of the year.",
++        },
++    },
+     "core_phmsagas__yearly_transmission_miles_by_nps": {
+         "operating_state": {
+             "description": (
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index 3b17c24..924875a 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -115,6 +115,7 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                 # Gas transmission reports are numbered separately.
+                 "exclude": [
+                     "core_phmsagas__yearly_transmission_operators",
++                    "core_phmsagas__yearly_transmission_miles_by_class_location",
+                     "core_phmsagas__yearly_transmission_miles_by_nps",
+                 ],
+             },
+@@ -383,6 +384,54 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_miles_by_class_location": {
++        "description": {
++            "additional_summary_text": (
++                "miles of gas transmission and gathering pipe by class location."
++            ),
++            "additional_source_text": "(Part L - Miles of Pipe by Class Location)",
++            "usage_warnings": [
++                {
++                    "type": "custom",
++                    "description": (
++                        "The rows labelled total are the operator's reported total over "
++                        "the other categories of the same location and type of system. "
++                        "Leave them out when summing."
++                    ),
++                },
++            ],
++            "additional_details_text": (
++                "Each report covers one operator, commodity group and interstate or intrastate system; the miles are broken down by state, onshore or offshore, and by type of system: transmission, or gathering (split into types A, B and C on the 2022 and later forms). Class locations 1 to 4 describe the population density along the pipe, from rural (class 1) to dense urban (class 4), as defined in 49 CFR 192.5. Reported since 2001."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "class_location",
++                "miles",
++            ],
++            "primary_key": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "class_location",
++            ],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+     "core_phmsagas__yearly_transmission_miles_by_nps": {
+         "description": {
+             "additional_summary_text": (
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index 51a66a7..a125966 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -8,6 +8,8 @@ of the report broken down by state. PUDL extracts 14 pages of these reports
+ * :func:`core_phmsagas__yearly_transmission_operators`: one row per report.
+ * :func:`core_phmsagas__yearly_transmission_miles_by_nps` (Parts H and I): miles of
+   pipe by onshore or offshore location, type of system and nominal pipe size.
++* :func:`core_phmsagas__yearly_transmission_miles_by_class_location` (Part L): miles
++  of pipe by onshore or offshore location, type of system and class location.
+ 
+ The raw pages are wide, with one column per combination of location, system and
+ category, e.g. ``onshore_type_a_gathering_pipe_plastic_miles``. Each table is melted
+@@ -79,6 +81,10 @@ LOCATION = r"(?P<location>onshore|offshore|total)"
+ GATHERING_TYPE = r"(?:(?P<gathering_type>type_[abc])_)?"
+ SYSTEM = r"(?P<system>transmission|gathering|total)"
+ 
++CLASS_LOCATION_PATTERN = (
++    rf"^(?:(?P<location>onshore|offshore)_)?{GATHERING_TYPE}{SYSTEM}_pipe_"
++    r"(?P<category>class_[1-4]|class_total)_miles$"
++)
+ NPS_PATTERN = (
+     rf"^{LOCATION}_{GATHERING_TYPE}{SYSTEM}_pipe_"
+     r"(?P<category>unknown_size|nps_\d+(?:_or_less|_to_\d+|_and_over)?"
+@@ -290,6 +296,26 @@ def core_phmsagas__yearly_transmission_operators(
+     return out.convert_dtypes()
+ 
+ 
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_miles_by_class_location(
++    raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_class_location: pd.DataFrame,
++) -> pd.DataFrame:
++    """Miles of transmission and gathering pipe by class location (Part L).
++
++    Class locations 1 to 4 describe population density along the pipe, from rural
++    (class 1) to dense urban (class 4), under 49 CFR 192.5.
++    """
++    long = melt_quantities(
++        _report_frame(
++            raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_class_location
++        ),
++        CLASS_LOCATION_PATTERN,
++        "miles",
++    )
++    long = long[long["location"].notna()]  # the rest add onshore and offshore up
++    return tidy_miles(long, "class_location", {"class_total": "total"})
++
++
+ @asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
+ def core_phmsagas__yearly_transmission_miles_by_nps(
+     raw_phmsagas__yearly_transmission_pipe_miles_by_nps: pd.DataFrame,
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index 5eeee28..abbd214 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -6,6 +6,7 @@ import pandas as pd
+ 
+ from pudl.transform.phmsagas_transmission import (
+     clean_report_columns,
++    core_phmsagas__yearly_transmission_miles_by_class_location,
+     core_phmsagas__yearly_transmission_miles_by_nps,
+     core_phmsagas__yearly_transmission_operators,
+ )
+@@ -36,6 +37,23 @@ def test_clean_report_columns():
+     assert row["operating_state"] == "TX"
+ 
+ 
++def test_miles_by_class_location():
++    """Columns without an onshore or offshore prefix add the two up and are dropped."""
++    raw = _report(
++        onshore_transmission_pipe_class_1_miles=80.0,
++        onshore_transmission_pipe_class_total_miles=80.0,
++        transmission_pipe_class_1_miles=80.0,
++        onshore_transmission_pipe_hca_miles=3.0,  # a different breakdown: not here
++    )
++    out = cast(
++        pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_class_location(raw)
++    )
++    assert sorted(zip(out.class_location, out.miles, strict=True)) == [
++        ("class_1", 80.0),
++        ("total", 80.0),
++    ]
++
++
+ def test_clean_report_states_years_and_commodities():
+     """State names and offshore regions become codes; old years get their century."""
+     raw = pd.DataFrame(

@@ -1,0 +1,645 @@
+From 300a5e8d8039076acd5243b8277f3e2ae38648a1 Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:37 +0000
+Subject: [PATCH] Add the PHMSA gas transmission operators table
+
+Transform Part A of the gas transmission and gathering annual report (Form F
+7100.2-1) into one row per report from 1990, with the shared cleaning of report
+ids, years, commodity groups, interstate or intrastate parts and states that the
+other transmission tables build on.
+---
+ .../schema.yml                                |  43 ++++
+ .../schema.human.yml                          |  19 ++
+ dbt/seeds/etl_full_row_counts.csv             |  36 +++
+ docs/release_notes.rst                        |   7 +
+ docs/templates/phmsagas_child.rst.jinja       |  11 +
+ src/pudl/dagster/assets/__init__.py           |   2 +-
+ src/pudl/metadata/fields.py                   |  16 ++
+ src/pudl/metadata/resources/phmsagas.py       |  47 ++++
+ src/pudl/transform/__init__.py                |   1 +
+ src/pudl/transform/phmsagas_transmission.py   | 214 ++++++++++++++++++
+ .../transform/phmsagas_transmission_test.py   | 102 +++++++++
+ 11 files changed, 497 insertions(+), 1 deletion(-)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.human.yml
+ create mode 100644 src/pudl/transform/phmsagas_transmission.py
+ create mode 100644 tests/unit/transform/phmsagas_transmission_test.py
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.yml
+new file mode 100644
+index 0000000..7e77be0
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.yml
+@@ -0,0 +1,43 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_operators
++        data_tests:
++          - expect_columns_not_all_null:
++              arguments:
++                row_conditions:
++                  operator_parent_name_phmsa: EXTRACT(year FROM report_date) BETWEEN 2010 AND 2011
++                  office_street_address: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_city: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_county: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_state: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_zip: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  headquarters_county: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  filing_correction_date: EXTRACT(year FROM report_date) BETWEEN 1990 AND 1999
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: operator_name_phmsa
++          - name: operator_parent_name_phmsa
++          - name: office_street_address
++          - name: office_city
++          - name: office_county
++          - name: office_state
++          - name: office_zip
++          - name: headquarters_street_address
++          - name: headquarters_city
++          - name: headquarters_county
++          - name: headquarters_state
++          - name: headquarters_zip
++          - name: interstate_states
++          - name: intrastate_states
++          - name: report_filing_type
++          - name: filing_date
++          - name: filing_correction_date
++          - name: form_revision_id
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.human.yml
+new file mode 100644
+index 0000000..a3c7f6f
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_operators/schema.human.yml
+@@ -0,0 +1,19 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_operators
++        data_tests:
++          - expect_columns_not_all_null:
++              arguments:
++                row_conditions:
++                  operator_parent_name_phmsa: EXTRACT(year FROM report_date) BETWEEN 2010 AND 2011
++                  office_street_address: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_city: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_county: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_state: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  office_zip: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  headquarters_county: EXTRACT(year FROM report_date) BETWEEN 1990 AND 2009
++                  filing_correction_date: EXTRACT(year FROM report_date) BETWEEN 1990 AND 1999
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index 59d5c96..7fa30ca 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2763,6 +2763,42 @@ core_phmsagas__yearly_distribution_operators,2022,1451
+ core_phmsagas__yearly_distribution_operators,2023,1443
+ core_phmsagas__yearly_distribution_operators,2024,1439
+ core_phmsagas__yearly_distribution_operators,2025,1442
++core_phmsagas__yearly_transmission_operators,1990,1104
++core_phmsagas__yearly_transmission_operators,1991,1209
++core_phmsagas__yearly_transmission_operators,1992,1182
++core_phmsagas__yearly_transmission_operators,1993,1129
++core_phmsagas__yearly_transmission_operators,1994,1229
++core_phmsagas__yearly_transmission_operators,1995,1267
++core_phmsagas__yearly_transmission_operators,1996,1245
++core_phmsagas__yearly_transmission_operators,1997,1385
++core_phmsagas__yearly_transmission_operators,1998,1144
++core_phmsagas__yearly_transmission_operators,1999,1167
++core_phmsagas__yearly_transmission_operators,2000,1167
++core_phmsagas__yearly_transmission_operators,2001,1332
++core_phmsagas__yearly_transmission_operators,2002,1454
++core_phmsagas__yearly_transmission_operators,2003,1462
++core_phmsagas__yearly_transmission_operators,2004,1427
++core_phmsagas__yearly_transmission_operators,2005,1484
++core_phmsagas__yearly_transmission_operators,2006,1499
++core_phmsagas__yearly_transmission_operators,2007,1485
++core_phmsagas__yearly_transmission_operators,2008,1496
++core_phmsagas__yearly_transmission_operators,2009,1553
++core_phmsagas__yearly_transmission_operators,2010,1091
++core_phmsagas__yearly_transmission_operators,2011,1147
++core_phmsagas__yearly_transmission_operators,2012,1191
++core_phmsagas__yearly_transmission_operators,2013,1227
++core_phmsagas__yearly_transmission_operators,2014,1261
++core_phmsagas__yearly_transmission_operators,2015,1275
++core_phmsagas__yearly_transmission_operators,2016,1288
++core_phmsagas__yearly_transmission_operators,2017,1313
++core_phmsagas__yearly_transmission_operators,2018,1349
++core_phmsagas__yearly_transmission_operators,2019,1388
++core_phmsagas__yearly_transmission_operators,2020,1387
++core_phmsagas__yearly_transmission_operators,2021,1367
++core_phmsagas__yearly_transmission_operators,2022,1464
++core_phmsagas__yearly_transmission_operators,2023,1465
++core_phmsagas__yearly_transmission_operators,2024,1456
++core_phmsagas__yearly_transmission_operators,2025,1445
+ core_pudl__assn_eia_pudl_plants,,20134
+ core_pudl__assn_eia_pudl_utilities,,17561
+ core_pudl__assn_ferc1_dbf_pudl_utilities,,411
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index 863367f..1ef598f 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -8,6 +8,13 @@ PUDL Release Notes
+ v2027.X.X (2027-XX-XX)
+ ---------------------------------------------------------------------------------------
+ 
++New Data
++^^^^^^^^
++
++* Began integrating the PHMSA gas transmission and gathering annual report (Form
++  F 7100.2-1) with :ref:`core_phmsagas__yearly_transmission_operators`: the reports
++  filed since 1990 and the operators that filed them (Part A).
++
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index d49d2db..39a3aed 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -111,6 +111,17 @@ Implausible values
+   reports 0 miles in 2007 between 465 and 245, and operator 17660 (TX) reports 268 miles
+   in 2012 between 31.5 and 31.5 (its decade breakdown that year also sums to 31.5).
+ 
++Gas transmission and gathering tables
++-------------------------------------
++The transmission and gathering annual report (Form F 7100.2-1) is being integrated
++from 1990. Things to know:
++
++* :ref:`core_phmsagas__yearly_transmission_operators` has one row per report, which
++  covers one operator and commodity group. The raw page repeats a report once per
++  state and, from 2010, once per interstate or intrastate part, so the first
++  non-empty value of each column is kept. Office addresses are only reported in
++  1990-2009 and parent company names in 2010-2011.
++
+ Inconsistent categories
+ -----------------------
+ ``commodity`` is mapped to snake_case values (with ``all`` when missing) in
+diff --git a/src/pudl/dagster/assets/__init__.py b/src/pudl/dagster/assets/__init__.py
+index d7a6d66..8a7ee8f 100644
+--- a/src/pudl/dagster/assets/__init__.py
++++ b/src/pudl/dagster/assets/__init__.py
+@@ -87,7 +87,7 @@ core_module_groups = {
+     "core_sec10k": [pudl.transform.sec10k],
+     "core_nrelatb": [pudl.transform.nrelatb],
+     "core_vcerare": [pudl.transform.vcerare],
+-    "core_phmsagas": [pudl.transform.phmsagas],
++    "core_phmsagas": [pudl.transform.phmsagas, pudl.transform.phmsagas_transmission],
+     "core_rus7": [pudl.transform.rus7],
+     "core_rus12": [pudl.transform.rus12],
+ }
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index 5fad33d..84058bd 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -5696,6 +5696,10 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         ),
+         "constraints": {"enum": ["operating", "retired", "proposed"]},
+     },
++    "operator_parent_name_phmsa": {
++        "type": "string",
++        "description": "Name of the parent company of a PHMSA operator, as reported.",
++    },
+     "operator_utility_id_eia": {
+         "type": "integer",
+         "description": (
+@@ -9676,6 +9680,10 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+             " identifier must be included in an EQR for a given quarter."
+         ),
+     },
++    "commodity_group": {
++        "type": "string",
++        "description": "The group of commodities a gas transmission or gathering annual report covers.",
++    },
+     "company_id_ferc": {
+         "type": "string",
+         "description": (
+@@ -10292,6 +10300,14 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+             }
+         },
+     },
++    "interstate_states": {
++        "type": "string",
++        "description": "States crossed by the interstate pipelines a gas transmission or gathering report covers, as reported.",
++    },
++    "intrastate_states": {
++        "type": "string",
++        "description": "States with intrastate pipelines covered by a gas transmission or gathering report, as reported.",
++    },
+     "invested": {
+         "type": "number",
+         "description": "The amount of money invested.",
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index 3b373b4..81d8b73 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -112,6 +112,10 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                 "fields": [
+                     ["report_id", "report_date", "operator_id_phmsa"],
+                 ],
++                # Gas transmission reports are numbered separately.
++                "exclude": [
++                    "core_phmsagas__yearly_transmission_operators",
++                ],
+             },
+         },
+         "sources": ["phmsagas"],
+@@ -335,4 +339,47 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_operators": {
++        "description": {
++            "additional_summary_text": (
++                "gas transmission and gathering annual reports and the operators that "
++                "filed them."
++            ),
++            "additional_source_text": "(Part A - Operator Information)",
++            "additional_details_text": (
++                "Each report covers one operator and commodity group. The other "
++                "transmission tables break each report down by state."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "operator_name_phmsa",
++                "operator_parent_name_phmsa",
++                "office_street_address",
++                "office_city",
++                "office_county",
++                "office_state",
++                "office_zip",
++                "headquarters_street_address",
++                "headquarters_city",
++                "headquarters_county",
++                "headquarters_state",
++                "headquarters_zip",
++                "interstate_states",
++                "intrastate_states",
++                "report_filing_type",
++                "filing_date",
++                "filing_correction_date",
++                "form_revision_id",
++            ],
++            "primary_key": ["report_id", "report_date"],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+ }
+diff --git a/src/pudl/transform/__init__.py b/src/pudl/transform/__init__.py
+index 47fb45c..56c890e 100644
+--- a/src/pudl/transform/__init__.py
++++ b/src/pudl/transform/__init__.py
+@@ -84,6 +84,7 @@ from . import (
+     nrelatb,
+     params,
+     phmsagas,
++    phmsagas_transmission,
+     rus7,
+     rus12,
+     sec10k,
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+new file mode 100644
+index 0000000..20d45b4
+--- /dev/null
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -0,0 +1,214 @@
++"""Transform the PHMSA gas transmission and gathering annual report (Form F 7100.2-1).
++
++Operators of gas transmission and gathering pipelines file one annual report per
++commodity group and type of system (interstate or intrastate), with the physical parts
++of the report broken down by state. PUDL extracts 14 pages of these reports
++(:mod:`pudl.extract.phmsagas`); this module turns some of them into tidy tables:
++
++* :func:`core_phmsagas__yearly_transmission_operators`: one row per report.
++"""
++
++import pandas as pd
++from dagster import asset
++
++import pudl.logging_helpers
++from pudl.helpers import standardize_na_values, zero_pad_numeric_string
++from pudl.metadata.dfs import POLITICAL_SUBDIVISIONS
++
++logger = pudl.logging_helpers.get_logger(__name__)
++
++REPORT_COLUMNS = [
++    "report_id",
++    "report_date",
++    "operator_id_phmsa",
++    "commodity_group",
++    "interstate_or_intrastate",
++    "operating_state",
++]
++
++COMMODITY_GROUPS = {
++    "natural gas": "natural_gas",
++    "naturalgas": "natural_gas",
++    "ng": "natural_gas",
++    "synthetic gas": "synthetic_gas",
++    "hydrogen gas": "hydrogen_gas",
++    "propane gas": "propane_gas",
++    "landfill gas": "landfill_gas",
++}
++
++# States are reported as names or as postal codes; outer continental shelf (OCS) regions
++# are reported for offshore pipe. The Gulf of Mexico region was renamed in 2025.
++_US = POLITICAL_SUBDIVISIONS[POLITICAL_SUBDIVISIONS["country_code"] == "USA"]
++STATE_CODES = (
++    {
++        name.upper(): code
++        for name, code in zip(_US.subdivision_name, _US.subdivision_code, strict=True)
++    }
++    | {code: code for code in _US.subdivision_code}
++    | {"WASHINGTON DC": "DC", "WASHINGTON D.C.": "DC"}
++)
++OFFSHORE_REGIONS = {
++    "GM": "OCS_GULF",
++    "OCS-GULF OF MEXICO": "OCS_GULF",
++    "OCS-GULF OF AMERICA": "OCS_GULF",
++    "OCS-PACIFIC": "OCS_PACIFIC",
++    "OCS-ATLANTIC": "OCS_ATLANTIC",
++}
++
++INTERSTATE_OR_INTRASTATE = {
++    "interstate": "interstate",
++    "inter": "interstate",
++    "intrastate": "intrastate",
++    "intra": "intrastate",
++}
++
++
++def clean_report_columns(raw: pd.DataFrame) -> pd.DataFrame:
++    """Standardize the columns that identify a report on every transmission page."""
++    df = raw.rename(
++        columns={"report_number": "report_id", "report_state": "operating_state"}
++    ).pipe(standardize_na_values)
++    for col in ["report_id", "operator_id_phmsa"]:
++        df[col] = pd.to_numeric(df[col], errors="coerce").round().astype("Int64")
++    # 1995-1997 report years are given with two digits.
++    year = pd.to_numeric(df["report_year"], errors="coerce").round().astype("Int64")
++    year = year.mask(year < 100, year + 1900)
++    df["report_date"] = pd.to_datetime(year.astype("string"), format="%Y")
++    if "commodity_group" in df.columns:
++        values = df["commodity_group"].astype("string").str.strip().str.lower()
++        # "Other Gas-Ethylene", "Other Gas-Chlorine" and the like are all other gases.
++        df["commodity_group"] = (
++            values.map(COMMODITY_GROUPS)
++            .mask(values.str.startswith("other").fillna(False), "other_gas")
++            .astype("string")
++        )
++    if "interstate_or_intrastate" in df.columns:
++        values = df["interstate_or_intrastate"].astype("string").str.strip().str.lower()
++        # Reports were only split into interstate and intrastate parts from 2010.
++        df["interstate_or_intrastate"] = (
++            values.map(INTERSTATE_OR_INTRASTATE).fillna("all").astype("string")
++        )
++    if "operating_state" in df.columns:
++        values = (
++            df["operating_state"]
++            .astype("string")
++            .str.strip()
++            .str.upper()
++            .str.replace(r"[,;/]+", " ", regex=True)
++            .str.replace(r"\s+", " ", regex=True)
++        )
++        states = values.map(STATE_CODES | OFFSHORE_REGIONS).astype("string")
++        # Before 2001 a report could list several states; keep such lists as reported
++        # when every entry is a state code, as the distribution tables do.
++        listed = values.str.split(" ").map(
++            lambda codes: (
++                isinstance(codes, list)
++                and len(codes) > 1
++                and all(c in STATE_CODES for c in codes)
++            ),
++            na_action="ignore",
++        )
++        states = states.mask(states.isna() & listed.fillna(False).astype(bool), values)
++        unknown = values.notna() & states.isna()
++        if unknown.any():
++            logger.warning(
++                f"Unrecognized states set to NA: {sorted(values[unknown].unique())}"
++            )
++        df["operating_state"] = states
++    return df
++
++
++REPORT_KEY = [
++    "report_id",
++    "report_date",
++    "operator_id_phmsa",
++    "interstate_or_intrastate",
++    "operating_state",
++]
++
++
++def _report_frame(raw: pd.DataFrame) -> pd.DataFrame:
++    """Clean report columns and keep one row per report, operator, part and state.
++
++    Rows with no report id, year or readable state are dropped, and so are a few rows
++    from 1990-1993 and 2000 that repeat a report, operator and state (22 of them are
++    exact copies).
++    """
++    df = clean_report_columns(raw)
++    key = [c for c in REPORT_KEY if c in df.columns]
++    missing = df[key].isna().any(axis=1)
++    if missing.any():
++        logger.warning(
++            f"Dropping {missing.sum()} rows with no report id, year or state."
++        )
++    df = df[~missing]
++    repeated = df.duplicated(subset=key, keep="first")
++    if repeated.any():
++        logger.warning(
++            f"Dropping {repeated.sum()} rows that repeat a report and state."
++        )
++    return df[~repeated]
++
++
++OPERATOR_COLUMNS = {
++    "operator_name_phmsa": "operator_name_phmsa",
++    "operator_parent_name_phmsa": "operator_parent_name_phmsa",
++    "office_address_street": "office_street_address",
++    "office_address_city": "office_city",
++    "office_address_county": "office_county",
++    "office_address_state": "office_state",
++    "office_address_zip": "office_zip",
++    "headquarters_address_street": "headquarters_street_address",
++    "headquarters_address_city": "headquarters_city",
++    "headquarters_address_county": "headquarters_county",
++    "headquarters_address_state": "headquarters_state",
++    "headquarters_address_zip": "headquarters_zip",
++    "interstate_states": "interstate_states",
++    "intrastate_states": "intrastate_states",
++    "report_submission_type": "report_filing_type",
++    "filing_date": "filing_date",
++    "correction_date": "filing_correction_date",
++    "form_revision": "form_revision_id",
++}
++
++
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_operators(
++    raw_phmsagas__yearly_transmission_gathering_summary_by_commodity: pd.DataFrame,
++) -> pd.DataFrame:
++    """Gas transmission and gathering reports and the operators that filed them (Part A).
++
++    One row per report. A report covers one operator and commodity group; the page can
++    repeat a report once per state, so the first non-empty value of each column is kept.
++    """
++    # The page's own report_date column is replaced by the date built from report_year.
++    raw = raw_phmsagas__yearly_transmission_gathering_summary_by_commodity.drop(
++        columns=["report_date"], errors="ignore"
++    )
++    df = _report_frame(raw).rename(columns=OPERATOR_COLUMNS)
++    cols = [c for c in OPERATOR_COLUMNS.values() if c in df.columns]
++    for col in ["filing_date", "filing_correction_date"]:
++        if col in df.columns:
++            df[col] = pd.to_datetime(df[col], errors="coerce")
++    for col in cols:
++        if df[col].dtype == object:
++            df[col] = df[col].astype("string").str.strip()
++    if "report_filing_type" in df.columns:
++        df["report_filing_type"] = df["report_filing_type"].str.title()
++    for col in ["office_state", "headquarters_state"]:
++        if col in df.columns:
++            df[col] = df[col].str.upper()
++    # ZIP codes come as ZIP+4, as floats ("77002.0") or without leading zeros.
++    for col in ["office_zip", "headquarters_zip"]:
++        if col in df.columns:
++            df[col] = zero_pad_numeric_string(
++                df[col].astype("string").str.replace(r"-\d{4}$", "", regex=True),
++                n_digits=5,
++            )
++    keys = ["report_id", "report_date"]
++    out = (
++        df[[*keys, "operator_id_phmsa", "commodity_group", *cols]]
++        .groupby(keys, as_index=False, dropna=False)
++        .first()
++    )
++    return out.convert_dtypes()
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+new file mode 100644
+index 0000000..2a5e2a3
+--- /dev/null
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -0,0 +1,102 @@
++"""Tests for the PHMSA gas transmission and gathering transforms."""
++
++from typing import cast
++
++import pandas as pd
++
++from pudl.transform.phmsagas_transmission import (
++    clean_report_columns,
++    core_phmsagas__yearly_transmission_operators,
++)
++
++
++def _report(**values) -> pd.DataFrame:
++    """One raw report row with the identifying columns every page has."""
++    base = {
++        "report_number": ["20230001"],
++        "report_year": [2023],
++        "operator_id_phmsa": ["31618"],
++        "commodity_group": [" Natural Gas "],
++        "interstate_or_intrastate": ["INTERSTATE"],
++        "report_state": [" tx"],
++    }
++    return pd.DataFrame(base | {k: [v] for k, v in values.items()})
++
++
++def test_clean_report_columns():
++    """Report ids, years, commodity, jurisdiction and state are standardized."""
++    out = clean_report_columns(_report())
++    row = out.iloc[0]
++    assert row["report_id"] == 20230001
++    assert row["operator_id_phmsa"] == 31618
++    assert row["report_date"] == pd.Timestamp("2023-01-01")
++    assert row["commodity_group"] == "natural_gas"
++    assert row["interstate_or_intrastate"] == "interstate"
++    assert row["operating_state"] == "TX"
++
++
++def test_clean_report_states_years_and_commodities():
++    """State names and offshore regions become codes; old years get their century."""
++    raw = pd.DataFrame(
++        {
++            "report_number": ["1", "2", "3", "4", "5"],
++            "report_year": ["95.0", "2010", "2025", "1999.0", "2001"],
++            "operator_id_phmsa": ["10", "11", "12", "13", "14"],
++            "commodity_group": [
++                None,
++                "Natural Gas",
++                "Other Gas-Ethylene",
++                None,
++                "Hydrogen Gas",
++            ],
++            "interstate_or_intrastate": [None, "INTRASTATE", "INTERSTATE", None, None],
++            "report_state": [
++                "TEXAS",
++                "OCS-Gulf of Mexico",
++                "OCS-GULF OF AMERICA",
++                "AL, FL GA",
++                "77057",
++            ],
++        }
++    )
++    out = clean_report_columns(raw)
++    assert out["report_date"].dt.year.tolist() == [1995, 2010, 2025, 1999, 2001]
++    assert out["operating_state"].tolist()[:4] == [
++        "TX",
++        "OCS_GULF",
++        "OCS_GULF",
++        "AL FL GA",
++    ]
++    assert pd.isna(out["operating_state"].iloc[4])
++    assert out["commodity_group"].tolist()[1:3] == ["natural_gas", "other_gas"]
++    assert out["interstate_or_intrastate"].tolist() == [
++        "all",
++        "intrastate",
++        "interstate",
++        "all",
++        "all",
++    ]
++
++
++def test_operators():
++    """One row per report, with the first non-empty value and cleaned ZIP codes."""
++    raw = pd.concat(
++        [
++            _report(
++                operator_name_phmsa=" Gas Co ",
++                office_address_zip="7702.0",
++                headquarters_address_zip="77002-1234",
++                report_submission_type="ORIGINAL",
++            ),
++            _report(report_state="LA", operator_name_phmsa=None),
++        ],
++        ignore_index=True,
++    )
++    out = cast(pd.DataFrame, core_phmsagas__yearly_transmission_operators(raw))
++    assert len(out) == 1
++    row = out.iloc[0]
++    assert row["report_id"] == 20230001
++    assert row["operator_name_phmsa"] == "Gas Co"
++    assert row["office_zip"] == "07702"
++    assert row["headquarters_zip"] == "77002"
++    assert row["report_filing_type"] == "Original"

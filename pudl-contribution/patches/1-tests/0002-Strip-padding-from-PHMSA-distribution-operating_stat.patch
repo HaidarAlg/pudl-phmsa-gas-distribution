@@ -1,14 +1,14 @@
-From 29c76ccbec2a5d503f7a753a9fe75345f515881e Mon Sep 17 00:00:00 2001
+From 13ac5a5d9dca119a01539f792866193bde92eefb Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 22:31:16 +0000
-Subject: [PATCH 02/13] Strip padding from PHMSA distribution operating_state
+Subject: [PATCH 2/3] Strip padding from PHMSA distribution operating_state
 
 Every operating_state in the 1994-1997 raw files is padded to 40
 characters, which breaks joins and group-bys on state for those years.
 ---
  src/pudl/transform/phmsagas.py        |  5 ++++-
- tests/unit/transform/phmsagas_test.py | 18 ++++++++++++++++++
- 2 files changed, 22 insertions(+), 1 deletion(-)
+ tests/unit/transform/phmsagas_test.py | 20 ++++++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
 
 diff --git a/src/pudl/transform/phmsagas.py b/src/pudl/transform/phmsagas.py
 index 817424a..c8e3493 100644
@@ -27,7 +27,7 @@ index 817424a..c8e3493 100644
          .drop(columns=["report_year"])
          .pipe(standardize_na_values)
 diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
-index 3184387..f5dcf61 100644
+index 3184387..789d843 100644
 --- a/tests/unit/transform/phmsagas_test.py
 +++ b/tests/unit/transform/phmsagas_test.py
 @@ -8,6 +8,7 @@ from dagster import AssetCheckResult
@@ -38,7 +38,7 @@ index 3184387..f5dcf61 100644
      backfill_zero_operator_id_phmsa,
  )
  
-@@ -86,3 +87,20 @@ def test_check_all_raw_columns_being_transformed_fails_and_reports_columns():
+@@ -86,3 +87,22 @@ def test_check_all_raw_columns_being_transformed_fails_and_reports_columns():
      ]
      assert result.description is not None
      assert "2 raw columns" in result.description
@@ -57,8 +57,7 @@ index 3184387..f5dcf61 100644
 +            "mains_total": [10.0, 20.0, 30.0],
 +        }
 +    )
-+    out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
++    out = cast(pd.DataFrame, _core_phmsagas__yearly_distribution(raw)).sort_values(
++        "report_id"
++    )
 +    assert out["operating_state"].tolist() == ["TX", "TX OK", "CO"]
--- 
-2.55.0.windows.3
-

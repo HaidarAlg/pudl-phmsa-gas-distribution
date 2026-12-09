@@ -1,0 +1,493 @@
+From a1db2aaf6b1c8ebff8e4dd5787f84b0dffbc89f0 Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:53 +0000
+Subject: [PATCH] Add PHMSA gas transmission leaks and failures by cause
+
+Part M1, from 1990: leaks by cause, location and type of area, and failures in
+high consequence areas, with a dbt test of the causes against the reported total.
+---
+ .../schema.yml                                | 44 +++++++++++++
+ .../schema.human.yml                          | 29 +++++++++
+ dbt/seeds/etl_full_row_counts.csv             | 36 ++++++++++
+ docs/release_notes.rst                        |  3 +
+ docs/templates/phmsagas_child.rst.jinja       |  4 ++
+ src/pudl/metadata/fields.py                   | 42 ++++++++++++
+ src/pudl/metadata/resources/phmsagas.py       | 65 +++++++++++++++++++
+ src/pudl/transform/phmsagas_transmission.py   | 64 ++++++++++++++++++
+ .../transform/phmsagas_transmission_test.py   | 32 +++++++++
+ 9 files changed, 319 insertions(+)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.human.yml
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.yml
+new file mode 100644
+index 0000000..45c02b3
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.yml
+@@ -0,0 +1,44 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_leaks
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - incident_type
++                  - pipeline_location
++                  - pipeline_system_type
++                  - consequence_area
++                categorical_column: leak_cause
++                value_column: leaks
++                total_label: total
++                tolerance: 0
++              config:
++                error_if: ">88"
++              description: |-
++                Leaks by cause must add up to the reported total for each report, state, location, type
++                of system and type of area.
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: interstate_or_intrastate
++          - name: operating_state
++          - name: incident_type
++          - name: pipeline_location
++          - name: pipeline_system_type
++          - name: consequence_area
++          - name: leak_cause
++          - name: leaks
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.human.yml
+new file mode 100644
+index 0000000..c919ad6
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_leaks/schema.human.yml
+@@ -0,0 +1,29 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_leaks
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - incident_type
++                  - pipeline_location
++                  - pipeline_system_type
++                  - consequence_area
++                categorical_column: leak_cause
++                value_column: leaks
++                total_label: total
++                tolerance: 0
++              config:
++                error_if: ">88"
++              description: |-
++                Leaks by cause must add up to the reported total for each report, state, location, type of system and type of area.
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index 1677a07..461c8d8 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2763,6 +2763,42 @@ core_phmsagas__yearly_distribution_operators,2022,1451
+ core_phmsagas__yearly_distribution_operators,2023,1443
+ core_phmsagas__yearly_distribution_operators,2024,1439
+ core_phmsagas__yearly_distribution_operators,2025,1442
++core_phmsagas__yearly_transmission_leaks,1990,17568
++core_phmsagas__yearly_transmission_leaks,1991,17248
++core_phmsagas__yearly_transmission_leaks,1992,16240
++core_phmsagas__yearly_transmission_leaks,1993,16208
++core_phmsagas__yearly_transmission_leaks,1994,18736
++core_phmsagas__yearly_transmission_leaks,1995,19680
++core_phmsagas__yearly_transmission_leaks,1996,17888
++core_phmsagas__yearly_transmission_leaks,1997,21664
++core_phmsagas__yearly_transmission_leaks,1998,18208
++core_phmsagas__yearly_transmission_leaks,1999,18544
++core_phmsagas__yearly_transmission_leaks,2000,18624
++core_phmsagas__yearly_transmission_leaks,2001,37296
++core_phmsagas__yearly_transmission_leaks,2002,40712
++core_phmsagas__yearly_transmission_leaks,2003,40936
++core_phmsagas__yearly_transmission_leaks,2004,39956
++core_phmsagas__yearly_transmission_leaks,2005,41552
++core_phmsagas__yearly_transmission_leaks,2006,41972
++core_phmsagas__yearly_transmission_leaks,2007,41580
++core_phmsagas__yearly_transmission_leaks,2008,41888
++core_phmsagas__yearly_transmission_leaks,2009,43484
++core_phmsagas__yearly_transmission_leaks,2010,95311
++core_phmsagas__yearly_transmission_leaks,2011,82123
++core_phmsagas__yearly_transmission_leaks,2012,75179
++core_phmsagas__yearly_transmission_leaks,2013,68151
++core_phmsagas__yearly_transmission_leaks,2014,63432
++core_phmsagas__yearly_transmission_leaks,2015,61964
++core_phmsagas__yearly_transmission_leaks,2016,65324
++core_phmsagas__yearly_transmission_leaks,2017,179222
++core_phmsagas__yearly_transmission_leaks,2018,190414
++core_phmsagas__yearly_transmission_leaks,2019,191714
++core_phmsagas__yearly_transmission_leaks,2020,192040
++core_phmsagas__yearly_transmission_leaks,2021,242093
++core_phmsagas__yearly_transmission_leaks,2022,298280
++core_phmsagas__yearly_transmission_leaks,2023,264562
++core_phmsagas__yearly_transmission_leaks,2024,279447
++core_phmsagas__yearly_transmission_leaks,2025,230928
+ core_phmsagas__yearly_transmission_miles_by_class_location,2001,15984
+ core_phmsagas__yearly_transmission_miles_by_class_location,2002,17448
+ core_phmsagas__yearly_transmission_miles_by_class_location,2003,17544
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index 86b0b7b..8b2f195 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -27,6 +27,9 @@ New Data
+   gas transmission and gathering pipe by decade of installation since 2001 (Part J),
+   with dbt tests that check its totals against the miles by material, class location
+   and pipe size.
++* Added :ref:`core_phmsagas__yearly_transmission_leaks`, leaks and failures on gas
++  transmission and gathering pipe repaired during the year, by cause, since 1990
++  (Part M1).
+ 
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index cdebbaf..981468a 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -150,6 +150,10 @@ from 1990. Things to know:
+   2001. The parts of the form disagree here too: total miles by decade of installation
+   differ from total miles by class location for 369 report parts, by nominal pipe size
+   for 120 and by material for 12.
++* In :ref:`core_phmsagas__yearly_transmission_leaks`, leaks by cause do not add up to
++  the reported total for 88 report parts. The types of area changed in 2022, when
++  moderate consequence areas and other class 1 to 4 locations replaced the split
++  between high consequence areas and the rest.
+ 
+ Inconsistent categories
+ -----------------------
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index d973554..6837da8 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -4249,6 +4249,11 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+             "customers used to determine SAIDI and SAIFI."
+         ),
+     },
++    "incident_type": {
++        "type": "string",
++        "description": "Whether a pipeline incident was a leak or a failure.",
++        "constraints": {"enum": ["leak", "failure"]},
++    },
+     "include_generator": {
+         "type": "boolean",
+         "description": (
+@@ -4657,6 +4662,10 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+             "maximum": 72.0,
+         },
+     },
++    "leak_cause": {
++        "type": "string",
++        "description": "Cause of a pipeline leak or failure, as categorized on the PHMSA annual report, or total over all causes.",
++    },
+     "leak_severity": {
+         "type": "string",
+         "description": (
+@@ -4669,6 +4678,10 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         "description": "The cause of the leaks.",
+         "constraints": {"enum": LEAK_SOURCE_PHMSAGAS},
+     },
++    "leaks": {
++        "type": "integer",
++        "description": "Number of leaks or failures.",
++    },
+     "lending_organization": {
+         "type": "string",
+         "description": "The organization that provided a lease or loan.",
+@@ -10898,6 +10911,25 @@ FIELD_METADATA: dict[str, dict[str, Any]] = {
+         ),
+         "unit": "count",
+     },
++    "consequence_area": {
++        "type": "string",
++        "description": (
++            "Type of area a pipeline leak was in: high consequence area (hca), moderate "
++            "consequence area (mca, from 2022), other class 3 or 4 location "
++            "(class_3_4_other), other class 1 or 2 location (class_1_2_other), outside a "
++            "high consequence area (non_hca, until 2021), or total over all of them."
++        ),
++        "constraints": {
++            "enum": [
++                "hca",
++                "mca",
++                "non_hca",
++                "class_3_4_other",
++                "class_1_2_other",
++                "total",
++            ]
++        },
++    },
+     "consistent_rate": {
+         "type": "number",
+         "description": (
+@@ -11087,6 +11119,16 @@ FIELD_METADATA_BY_RESOURCE: dict[str, dict[str, Any]] = {
+             "description": "Miles of pipe at the end of the year.",
+         },
+     },
++    "core_phmsagas__yearly_transmission_leaks": {
++        "operating_state": {
++            "description": (
++                "Two-letter postal abbreviation for the state or territory the pipe is "
++                "in, an outer continental shelf region for offshore pipe (OCS_GULF, "
++                "OCS_PACIFIC, OCS_ATLANTIC), or before 2001 a space-separated list of "
++                "states."
++            ),
++        },
++    },
+     "core_phmsagas__yearly_distribution_by_install_decade": {
+         "commodity": {
+             "constraints": {"enum": COMMODITY_TYPES_PHMSAGAS},
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index bc902f3..ba07370 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -119,6 +119,7 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                     "core_phmsagas__yearly_transmission_miles_by_material",
+                     "core_phmsagas__yearly_transmission_miles_by_class_location",
+                     "core_phmsagas__yearly_transmission_miles_by_nps",
++                    "core_phmsagas__yearly_transmission_leaks",
+                 ],
+             },
+         },
+@@ -578,4 +579,68 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_leaks": {
++        "description": {
++            "additional_summary_text": (
++                "leaks and failures on gas transmission and gathering pipe that were "
++                "eliminated or repaired during the year, by cause."
++            ),
++            "additional_source_text": "(Part M1 - All Leaks Eliminated/Repaired in Calendar Year; Failures in HCA Segments)",
++            "usage_warnings": [
++                {
++                    "type": "custom",
++                    "description": (
++                        "Rows with leak_cause total, or consequence_area total, are the "
++                        "operator's reported totals over the other rows. Leave them out "
++                        "when summing."
++                    ),
++                },
++                {
++                    "type": "custom",
++                    "description": (
++                        "The types of area changed with the form: transmission leaks "
++                        "were split between high consequence areas (HCA) and the rest "
++                        "until 2021, and between HCAs, moderate consequence areas (MCA), "
++                        "other class 3 or 4 locations and other class 1 or 2 locations "
++                        "from 2022."
++                    ),
++                },
++            ],
++            "additional_details_text": (
++                "Failures are counted only in high consequence areas, for transmission "
++                "pipe, onshore and offshore together, and have pipeline_location all."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "interstate_or_intrastate",
++                "operating_state",
++                "incident_type",
++                "pipeline_location",
++                "pipeline_system_type",
++                "consequence_area",
++                "leak_cause",
++                "leaks",
++            ],
++            "primary_key": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "interstate_or_intrastate",
++                "operating_state",
++                "incident_type",
++                "pipeline_location",
++                "pipeline_system_type",
++                "consequence_area",
++                "leak_cause",
++            ],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+ }
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index d1ee285..f24c1fd 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -14,6 +14,8 @@ of the report broken down by state. PUDL extracts 14 pages of these reports
+   pipe by onshore or offshore location, type of system and material.
+ * :func:`core_phmsagas__yearly_transmission_miles_by_install_decade` (Part J): miles
+   of pipe by onshore or offshore location, type of system and decade installed.
++* :func:`core_phmsagas__yearly_transmission_leaks` (Part M1): leaks and failures
++  repaired during the year by cause, location and type of area.
+ 
+ The raw pages are wide, with one column per combination of location, system and
+ category, e.g. ``onshore_type_a_gathering_pipe_plastic_miles``. Each table is melted
+@@ -25,6 +27,7 @@ against it.
+ 
+ import re
+ 
++import numpy as np
+ import pandas as pd
+ from dagster import asset
+ 
+@@ -105,12 +108,28 @@ NPS_PATTERN = (
+     r"(?P<category>unknown_size|nps_\d+(?:_or_less|_to_\d+|_and_over)?"
+     r"|other_size_total|other_size|total)_miles$"
+ )
++LEAK_PATTERN = (
++    r"^repaired_(?P<incident_type>leaks|failures)_(?P<system>transmission|gathering)_"
++    r"(?P<category>[a-z_]+?)(?:_(?P<location>onshore|offshore))?"
++    r"(?:_(?P<gathering_type>type_[abc]))?"
++    r"(?:_(?P<area>hca|mca|nonhca|class_3_class_4_other|class_1_class_2_other|total))?$"
++)
++
+ MATERIALS = {
+     "steel_cathodically_protected_bare": "cathodically_protected_steel_bare",
+     "steel_cathodically_protected_coated": "cathodically_protected_steel_coated",
+     "steel_cathodically_unprotected_bare": "unprotected_steel_bare",
+     "steel_cathodically_unprotected_coated": "unprotected_steel_coated",
+ }
++# The raw column name is misspelled in PHMSA's files.
++LEAK_CAUSES = {
++    "other_outside_force_damange": "other_outside_force_damage"  # spellchecker:ignore
++}
++LEAK_AREAS = {
++    "nonhca": "non_hca",
++    "class_3_class_4_other": "class_3_4_other",
++    "class_1_class_2_other": "class_1_2_other",
++}
+ 
+ 
+ def clean_report_columns(raw: pd.DataFrame) -> pd.DataFrame:
+@@ -410,3 +429,48 @@ def core_phmsagas__yearly_transmission_miles_by_nps(
+     sizes = long["category"].str.replace(r"^nps_", "", regex=True)
+     long["category"] = sizes.replace({"unknown_size": "unknown"})
+     return tidy_miles(long, "nominal_pipe_size")
++
++
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_leaks(
++    raw_phmsagas__yearly_transmission_gathering_failures_leaks_repairs: pd.DataFrame,
++) -> pd.DataFrame:
++    """Leaks and failures repaired during the year, by cause (Part M1).
++
++    Leaks are counted by cause, onshore or offshore, and, for transmission pipe, by the
++    type of area: high consequence areas (HCA), moderate consequence areas (MCA, from
++    2022), other class 3 or 4 locations, other class 1 or 2 locations, or not in an HCA
++    (``non_hca``, before 2022). Failures are counted only in high consequence areas,
++    for transmission pipe, onshore and offshore together.
++    """
++    long = melt_quantities(
++        _report_frame(
++            raw_phmsagas__yearly_transmission_gathering_failures_leaks_repairs
++        ),
++        LEAK_PATTERN,
++        "leaks",
++    )
++    failure = long["incident_type"] == "failures"
++    long["incident_type"] = np.where(failure, "failure", "leak")
++    long["pipeline_location"] = long["location"].astype("string").mask(failure, "all")
++    long["consequence_area"] = (
++        long["area"]
++        .astype("string")
++        .mask(failure, "hca")
++        .fillna("total")
++        .replace(LEAK_AREAS)
++    )
++    long["pipeline_system_type"] = system_type(long)
++    long["leak_cause"] = long["category"].replace(LEAK_CAUSES).astype("string")
++    long["leaks"] = long["leaks"].round().astype("Int64")
++    return long[
++        [
++            *REPORT_COLUMNS,
++            "incident_type",
++            "pipeline_location",
++            "pipeline_system_type",
++            "consequence_area",
++            "leak_cause",
++            "leaks",
++        ]
++    ].reset_index(drop=True)
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index 0988421..16d5196 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -6,6 +6,7 @@ import pandas as pd
+ 
+ from pudl.transform.phmsagas_transmission import (
+     clean_report_columns,
++    core_phmsagas__yearly_transmission_leaks,
+     core_phmsagas__yearly_transmission_miles_by_class_location,
+     core_phmsagas__yearly_transmission_miles_by_install_decade,
+     core_phmsagas__yearly_transmission_miles_by_material,
+@@ -104,6 +105,37 @@ def test_miles_by_class_location():
+     ]
+ 
+ 
++def test_leaks():
++    """Leaks by cause and area; failures are counted in HCAs; typos are fixed."""
++    raw = _report(
++        repaired_leaks_transmission_external_corrosion_onshore_hca=2,
++        repaired_leaks_transmission_other_outside_force_damange_onshore_nonhca=1,
++        repaired_leaks_transmission_excavation_damage_offshore=4,
++        repaired_leaks_gathering_vandalism_onshore_type_b=3,
++        repaired_failures_transmission_external_corrosion=1,
++        known_leaks_transmission_total_total=9,  # not part of this table
++    )
++    out = cast(pd.DataFrame, core_phmsagas__yearly_transmission_leaks(raw))
++    got = set(
++        zip(
++            out.incident_type,
++            out.pipeline_location,
++            out.pipeline_system_type,
++            out.consequence_area,
++            out.leak_cause,
++            out.leaks,
++            strict=True,
++        )
++    )
++    assert got == {
++        ("leak", "onshore", "transmission", "hca", "external_corrosion", 2),
++        ("leak", "onshore", "transmission", "non_hca", "other_outside_force_damage", 1),
++        ("leak", "offshore", "transmission", "total", "excavation_damage", 4),
++        ("leak", "onshore", "gathering_type_b", "total", "vandalism", 3),
++        ("failure", "all", "transmission", "hca", "external_corrosion", 1),
++    }
++
++
+ def test_clean_report_states_years_and_commodities():
+     """State names and offshore regions become codes; old years get their century."""
+     raw = pd.DataFrame(

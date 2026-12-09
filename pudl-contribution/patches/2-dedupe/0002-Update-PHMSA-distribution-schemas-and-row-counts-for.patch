@@ -1,221 +1,20 @@
-From 9dcad90a03ff16758dcbef82cec5f2fc54bbca7e Mon Sep 17 00:00:00 2001
+From 8a71ec7f4205e10371c8a7c11a6e4d3a994141ea Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 23:40:05 +0000
-Subject: [PATCH 05/13] Update PHMSA distribution schemas and row counts for
+Subject: [PATCH 2/3] Update PHMSA distribution schemas and row counts for
  dropped duplicates
 
 Regenerate the dbt schemas and the expected row counts after dropping
 674 duplicate reports, and give the operating_state unit test the total
 columns the duplicate check reads.
 ---
- .../schema.yml                                |  22 +-
- .../schema.yml                                |  13 +-
- .../schema.yml                                |   6 +-
- .../schema.yml                                |  14 +-
- .../schema.yml                                |  16 +-
- .../schema.yml                                |   8 +-
- dbt/seeds/etl_full_row_counts.csv             | 442 +++++++++---------
- src/pudl/transform/phmsagas.py                |   2 +-
- tests/unit/transform/phmsagas_test.py         |   3 +-
- 9 files changed, 262 insertions(+), 264 deletions(-)
+ dbt/seeds/etl_full_row_counts.csv     | 440 +++++++++++++-------------
+ src/pudl/transform/phmsagas.py        |   2 +-
+ tests/unit/transform/phmsagas_test.py |   3 +-
+ 3 files changed, 223 insertions(+), 222 deletions(-)
 
-diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
-index a768db8..83699d8 100644
---- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
-+++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
-@@ -61,8 +61,7 @@ sources:
-                 row_condition: EXTRACT(year FROM report_date) >= 1984
-               config:
-                 error_if: ">8"
--              description: |-
--                Number of services by material must add up to the reported total (1984 onward).
-+              description: Number of services by material must add up to the reported total (1984 onward).
-           - expect_no_duplicate_value_records:
-               arguments:
-                 group_by_columns:
-@@ -77,10 +76,10 @@ sources:
-               config:
-                 error_if: ">793"
-               description: |-
--                Two reports from the same operator, state and year with identical total miles of
--                main and services are almost certainly the same filing kept twice (e.g. an initial
--                and a supplemental report), and double-count the system when the table is summed.
--                Known duplicates are concentrated in 1978-1981 and 1997.
-+                Two reports from the same operator, state and year with identical total miles of main
-+                and services are almost certainly the same filing kept twice (e.g. an initial and a
-+                supplemental report), and double-count the system when the table is summed. Known
-+                duplicates are concentrated in 1978-1981 and 1997.
-           - expect_no_single_period_spikes:
-               arguments:
-                 entity_columns:
-@@ -94,16 +93,15 @@ sources:
-               config:
-                 error_if: ">2"
-               description: |-
--                An operator's total miles of main in a state should not jump or drop by more than 5x
--                for a single year and then return. Checked from 2004, when reports became one per
--                state.
-+                An operator's total miles of main in a state should not jump or drop by more than 5x for
-+                a single year and then return. Checked from 2004, when reports became one per state.
-           - dbt_utils.expression_is_true:
-               arguments:
-                 expression: operating_state = TRIM(operating_state)
-               description: |-
--                operating_state must not carry padding. The raw 1994-1997 files pad every state
--                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
--                group-bys on state.
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
-+                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
-+                state.
-         columns:
-           - name: report_id
-           - name: report_date
-diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
-index 994b9a2..939f117 100644
---- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
-+++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
-@@ -44,17 +44,16 @@ sources:
-               config:
-                 error_if: ">1435"
-               description: |-
--                Total miles of main in the material-and-size breakdown (Part B3) must match the
--                total miles of main reported by material (Part B1) for the same report. The two
--                disagree often in 1984-2003 (by 70,000 net miles nationally in 1993) and almost
--                never after 2006.
-+                Total miles of main in the material-and-size breakdown (Part B3) must match the total
-+                miles of main reported by material (Part B1) for the same report. The two disagree often
-+                in 1984-2003 (by 70,000 net miles nationally in 1993) and almost never after 2006.
-           - dbt_utils.expression_is_true:
-               arguments:
-                 expression: operating_state = TRIM(operating_state)
-               description: |-
--                operating_state must not carry padding. The raw 1994-1997 files pad every state
--                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
--                group-bys on state.
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
-+                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
-+                state.
-         columns:
-           - name: report_date
-           - name: report_id
-diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
-index e09361a..3f9c8c8 100644
---- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
-+++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
-@@ -29,9 +29,9 @@ sources:
-               arguments:
-                 expression: operating_state = TRIM(operating_state)
-               description: |-
--                operating_state must not carry padding. The raw 1994-1997 files pad every state
--                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
--                group-bys on state.
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
-+                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
-+                state.
-         columns:
-           - name: report_id
-           - name: report_date
-diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
-index f380fd2..0e8e89e 100644
---- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
-+++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
-@@ -43,8 +43,8 @@ sources:
-               config:
-                 error_if: ">44"
-               description: |-
--                Hazardous leaks on mains are a subset of all leaks on mains, so for any report and
--                leak cause they cannot exceed them. Known violations are confined to 2011-2014.
-+                Hazardous leaks on mains are a subset of all leaks on mains, so for any report and leak
-+                cause they cannot exceed them. Known violations are confined to 2011-2014.
-           - expect_category_value_not_exceeding:
-               arguments:
-                 group_by_columns:
-@@ -58,15 +58,15 @@ sources:
-               config:
-                 error_if: ">58"
-               description: |-
--                Hazardous leaks on services cannot exceed all leaks on services for the same
--                report and leak cause.
-+                Hazardous leaks on services cannot exceed all leaks on services for the same report and
-+                leak cause.
-           - dbt_utils.expression_is_true:
-               arguments:
-                 expression: operating_state = TRIM(operating_state)
-               description: |-
--                operating_state must not carry padding. The raw 1994-1997 files pad every state
--                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
--                group-bys on state.
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
-+                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
-+                state.
-         columns:
-           - name: report_id
-           - name: report_date
-diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
-index d88ea2f..35e2eb5 100644
---- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
-+++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
-@@ -38,24 +38,24 @@ sources:
-               config:
-                 error_if: ">21"
-               description: |-
--                Unaccounted-for gas is a fraction of gas received, so values above 1 (more than
--                100% lost) or below -1 are not physically meaningful; most look like a percentage
--                entered as a fraction or another unit error.
-+                Unaccounted-for gas is a fraction of gas received, so values above 1 (more than 100%
-+                lost) or below -1 are not physically meaningful; most look like a percentage entered as
-+                a fraction or another unit error.
-           - dbt_utils.expression_is_true:
-               arguments:
-                 expression: services_efv_installed <= services_efv_in_system
-               config:
-                 error_if: ">15"
-               description: |-
--                Excess flow valves installed during the year are also in the system at the end
--                of the year, so the first cannot exceed the second.
-+                Excess flow valves installed during the year are also in the system at the end of the
-+                year, so the first cannot exceed the second.
-           - dbt_utils.expression_is_true:
-               arguments:
-                 expression: operating_state = TRIM(operating_state)
-               description: |-
--                operating_state must not carry padding. The raw 1994-1997 files pad every state
--                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
--                group-bys on state.
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
-+                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
-+                state.
-         columns:
-           - name: report_date
-           - name: report_id
-diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
-index 314e52b..049ac02 100644
---- a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
-+++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
-@@ -33,8 +33,8 @@ sources:
-               config:
-                 error_if: ">116"
-               description: |-
--                Miles of main summed over decades of installation (Part B4) must match the total
--                miles of main reported by material (Part B1) for the same report.
-+                Miles of main summed over decades of installation (Part B4) must match the total miles
-+                of main reported by material (Part B1) for the same report.
-           - expect_grouped_sum_matches_reference:
-               arguments:
-                 join_columns:
-@@ -49,8 +49,8 @@ sources:
-               config:
-                 error_if: ">219"
-               description: |-
--                Number of services summed over decades of installation (Part B4) must match the
--                total number of services reported by material (Part B1) for the same report.
-+                Number of services summed over decades of installation (Part B4) must match the total
-+                number of services reported by material (Part B1) for the same report.
-         columns:
-           - name: report_id
-           - name: report_date
 diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
-index ca67a7c..cba683f 100644
+index 59d5c96..caf683d 100644
 --- a/dbt/seeds/etl_full_row_counts.csv
 +++ b/dbt/seeds/etl_full_row_counts.csv
 @@ -148,43 +148,43 @@ _core_eia923__yearly_fuel_stocks,2026,744
@@ -296,14 +95,14 @@ index ca67a7c..cba683f 100644
  _core_phmsagas__yearly_distribution_by_material,2011,14582
  _core_phmsagas__yearly_distribution_by_material,2012,14661
 @@ -198,49 +198,49 @@ _core_phmsagas__yearly_distribution_by_material,2019,14963
- _core_phmsagas__yearly_distribution_by_material,2020,14612
- _core_phmsagas__yearly_distribution_by_material,2021,14408
- _core_phmsagas__yearly_distribution_by_material,2022,14453
--_core_phmsagas__yearly_distribution_by_material,2023,14387
--_core_phmsagas__yearly_distribution_by_material,2024,14346
-+_core_phmsagas__yearly_distribution_by_material,2023,14379
-+_core_phmsagas__yearly_distribution_by_material,2024,14338
- _core_phmsagas__yearly_distribution_by_material,2025,14315
+ _core_phmsagas__yearly_distribution_by_material,2020,14615
+ _core_phmsagas__yearly_distribution_by_material,2021,14411
+ _core_phmsagas__yearly_distribution_by_material,2022,14456
+-_core_phmsagas__yearly_distribution_by_material,2023,14390
+-_core_phmsagas__yearly_distribution_by_material,2024,14354
++_core_phmsagas__yearly_distribution_by_material,2023,14382
++_core_phmsagas__yearly_distribution_by_material,2024,14346
+ _core_phmsagas__yearly_distribution_by_material,2025,14324
  _core_phmsagas__yearly_distribution_by_material_and_size,1970,90432
  _core_phmsagas__yearly_distribution_by_material_and_size,1971,166272
  _core_phmsagas__yearly_distribution_by_material_and_size,1972,48327
@@ -396,10 +195,10 @@ index ca67a7c..cba683f 100644
  _core_phmsagas__yearly_distribution_excavation_damages,2021,6784
  _core_phmsagas__yearly_distribution_excavation_damages,2022,6825
 -_core_phmsagas__yearly_distribution_excavation_damages,2023,6805
--_core_phmsagas__yearly_distribution_excavation_damages,2024,21768
+-_core_phmsagas__yearly_distribution_excavation_damages,2024,21770
 +_core_phmsagas__yearly_distribution_excavation_damages,2023,6800
-+_core_phmsagas__yearly_distribution_excavation_damages,2024,21762
- _core_phmsagas__yearly_distribution_excavation_damages,2025,20517
++_core_phmsagas__yearly_distribution_excavation_damages,2024,21764
+ _core_phmsagas__yearly_distribution_excavation_damages,2025,20520
  _core_phmsagas__yearly_distribution_filings,1970,942
  _core_phmsagas__yearly_distribution_filings,1971,1732
  _core_phmsagas__yearly_distribution_filings,1972,1792
@@ -564,12 +363,12 @@ index ca67a7c..cba683f 100644
 @@ -382,49 +382,49 @@ _core_phmsagas__yearly_distribution_leaks,2019,13032
  _core_phmsagas__yearly_distribution_leaks,2020,12639
  _core_phmsagas__yearly_distribution_leaks,2021,13200
- _core_phmsagas__yearly_distribution_leaks,2022,14146
--_core_phmsagas__yearly_distribution_leaks,2023,14193
--_core_phmsagas__yearly_distribution_leaks,2024,14240
-+_core_phmsagas__yearly_distribution_leaks,2023,14177
-+_core_phmsagas__yearly_distribution_leaks,2024,14238
- _core_phmsagas__yearly_distribution_leaks,2025,13876
+ _core_phmsagas__yearly_distribution_leaks,2022,14162
+-_core_phmsagas__yearly_distribution_leaks,2023,14207
+-_core_phmsagas__yearly_distribution_leaks,2024,14285
++_core_phmsagas__yearly_distribution_leaks,2023,14191
++_core_phmsagas__yearly_distribution_leaks,2024,14283
+ _core_phmsagas__yearly_distribution_leaks,2025,13935
  _core_phmsagas__yearly_distribution_misc,1970,942
  _core_phmsagas__yearly_distribution_misc,1971,1732
  _core_phmsagas__yearly_distribution_misc,1972,1792
@@ -772,24 +571,8 @@ index ca67a7c..cba683f 100644
  core_phmsagas__yearly_distribution_operators,2025,1442
  core_pudl__assn_eia_pudl_plants,,20134
  core_pudl__assn_eia_pudl_utilities,,17561
-@@ -6164,6 +6164,7 @@ out_rus7__yearly_utility_plant_changes,2019,4387
- out_rus7__yearly_utility_plant_changes,2020,4338
- out_rus7__yearly_utility_plant_changes,2021,4298
- out_sec10k__changelog_company_name,,16793
-+out_sec10k__parents_and_subsidiaries,,16781
- out_sec10k__parents_and_subsidiaries,1994,26566
- out_sec10k__parents_and_subsidiaries,1995,22955
- out_sec10k__parents_and_subsidiaries,1996,49239
-@@ -6194,7 +6195,6 @@ out_sec10k__parents_and_subsidiaries,2020,30415
- out_sec10k__parents_and_subsidiaries,2021,29681
- out_sec10k__parents_and_subsidiaries,2022,29297
- out_sec10k__parents_and_subsidiaries,2023,212135
--out_sec10k__parents_and_subsidiaries,,16781
- out_sec10k__quarterly_company_information,1994,3541
- out_sec10k__quarterly_company_information,1995,3597
- out_sec10k__quarterly_company_information,1996,9153
 diff --git a/src/pudl/transform/phmsagas.py b/src/pudl/transform/phmsagas.py
-index 2536601..dbe9fcb 100644
+index f101222..d499f90 100644
 --- a/src/pudl/transform/phmsagas.py
 +++ b/src/pudl/transform/phmsagas.py
 @@ -113,7 +113,7 @@ YEARLY_DISTRIBUTION_IDX_ISH = [
@@ -802,7 +585,7 @@ index 2536601..dbe9fcb 100644
  
  INSTALL_DECADE_TOTAL_MISMATCHES = {
 diff --git a/tests/unit/transform/phmsagas_test.py b/tests/unit/transform/phmsagas_test.py
-index 8c98758..2f9536a 100644
+index 6095558..c0b41da 100644
 --- a/tests/unit/transform/phmsagas_test.py
 +++ b/tests/unit/transform/phmsagas_test.py
 @@ -100,7 +100,8 @@ def test_core_yearly_distribution_strips_operating_state():
@@ -814,7 +597,4 @@ index 8c98758..2f9536a 100644
 +            "services_total": [100, 200, 300],
          }
      )
-     out = _core_phmsagas__yearly_distribution(raw).sort_values("report_id")
--- 
-2.55.0.windows.3
-
+     out = cast(pd.DataFrame, _core_phmsagas__yearly_distribution(raw)).sort_values(

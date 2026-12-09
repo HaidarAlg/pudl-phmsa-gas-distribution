@@ -1,7 +1,7 @@
-From f65d54d9a81a1cfbffd21bb6ab3f4c794338d67b Mon Sep 17 00:00:00 2001
+From 11386fd761f90bd94e0f0e54cbeadd690e77b403 Mon Sep 17 00:00:00 2001
 From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 22:31:17 +0000
-Subject: [PATCH 03/13] Add consistency tests for PHMSA gas distribution tables
+Subject: [PATCH 3/3] Add consistency tests for PHMSA gas distribution tables
 
 Check that parts B1, B3 and B4 of the form agree on miles of main and
 services, that materials add up to the reported total, that no report
@@ -11,8 +11,8 @@ does not spike for a single year. Known violations are tolerated with
 error_if thresholds and described in the Notable Irregularities section
 of the PHMSA data source page.
 ---
- .../schema.yml                                | 75 +++++++++++++++++++
- .../schema.yml                                | 25 +++++++
+ .../schema.yml                                | 73 ++++++++++++++++++
+ .../schema.yml                                | 24 ++++++
  .../schema.yml                                |  7 ++
  .../schema.yml                                | 37 +++++++++
  .../schema.yml                                | 24 ++++++
@@ -23,15 +23,15 @@ of the PHMSA data source page.
  .../schema.human.yml                          | 37 +++++++++
  .../schema.human.yml                          | 24 ++++++
  .../schema.human.yml                          | 32 ++++++++
- docs/release_notes.rst                        | 17 +++++
+ docs/release_notes.rst                        | 30 ++++++++
  docs/templates/phmsagas_child.rst.jinja       | 71 +++++++++++++++++-
- 14 files changed, 485 insertions(+), 3 deletions(-)
+ 14 files changed, 495 insertions(+), 3 deletions(-)
 
 diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
-index 8864db4..a768db8 100644
+index 8864db4..83699d8 100644
 --- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
 +++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material/schema.yml
-@@ -29,6 +29,81 @@ sources:
+@@ -29,6 +29,79 @@ sources:
                  description: |-
                    There are a handful of NULL operating_state values in this table, so this cannot be used
                    as a natural primary key.
@@ -67,8 +67,7 @@ index 8864db4..a768db8 100644
 +                row_condition: EXTRACT(year FROM report_date) >= 1984
 +              config:
 +                error_if: ">8"
-+              description: |-
-+                Number of services by material must add up to the reported total (1984 onward).
++              description: Number of services by material must add up to the reported total (1984 onward).
 +          - expect_no_duplicate_value_records:
 +              arguments:
 +                group_by_columns:
@@ -83,10 +82,10 @@ index 8864db4..a768db8 100644
 +              config:
 +                error_if: ">793"
 +              description: |-
-+                Two reports from the same operator, state and year with identical total miles of
-+                main and services are almost certainly the same filing kept twice (e.g. an initial
-+                and a supplemental report), and double-count the system when the table is summed.
-+                Known duplicates are concentrated in 1978-1981 and 1997.
++                Two reports from the same operator, state and year with identical total miles of main
++                and services are almost certainly the same filing kept twice (e.g. an initial and a
++                supplemental report), and double-count the system when the table is summed. Known
++                duplicates are concentrated in 1978-1981 and 1997.
 +          - expect_no_single_period_spikes:
 +              arguments:
 +                entity_columns:
@@ -100,24 +99,23 @@ index 8864db4..a768db8 100644
 +              config:
 +                error_if: ">2"
 +              description: |-
-+                An operator's total miles of main in a state should not jump or drop by more than 5x
-+                for a single year and then return. Checked from 2004, when reports became one per
-+                state.
++                An operator's total miles of main in a state should not jump or drop by more than 5x for
++                a single year and then return. Checked from 2004, when reports became one per state.
 +          - dbt_utils.expression_is_true:
 +              arguments:
 +                expression: operating_state = TRIM(operating_state)
 +              description: |-
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state
-+                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
-+                group-bys on state.
++                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
++                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
++                state.
          columns:
            - name: report_id
            - name: report_date
 diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
-index 962f85b..994b9a2 100644
+index 962f85b..939f117 100644
 --- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
 +++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_by_material_and_size/schema.yml
-@@ -30,6 +30,31 @@ sources:
+@@ -30,6 +30,30 @@ sources:
                  description: |-
                    There are NULL operating_state values across several years of data in this table, so
                    these columns cannot be used as a natural primary key.
@@ -135,22 +133,21 @@ index 962f85b..994b9a2 100644
 +              config:
 +                error_if: ">1435"
 +              description: |-
-+                Total miles of main in the material-and-size breakdown (Part B3) must match the
-+                total miles of main reported by material (Part B1) for the same report. The two
-+                disagree often in 1984-2003 (by 70,000 net miles nationally in 1993) and almost
-+                never after 2006.
++                Total miles of main in the material-and-size breakdown (Part B3) must match the total
++                miles of main reported by material (Part B1) for the same report. The two disagree often
++                in 1984-2003 (by 70,000 net miles nationally in 1993) and almost never after 2006.
 +          - dbt_utils.expression_is_true:
 +              arguments:
 +                expression: operating_state = TRIM(operating_state)
 +              description: |-
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state
-+                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
-+                group-bys on state.
++                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
++                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
++                state.
          columns:
            - name: report_date
            - name: report_id
 diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
-index 7b49bf0..e09361a 100644
+index 7b49bf0..3f9c8c8 100644
 --- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
 +++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_excavation_damages/schema.yml
 @@ -25,6 +25,13 @@ sources:
@@ -161,14 +158,14 @@ index 7b49bf0..e09361a 100644
 +              arguments:
 +                expression: operating_state = TRIM(operating_state)
 +              description: |-
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state
-+                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
-+                group-bys on state.
++                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
++                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
++                state.
          columns:
            - name: report_id
            - name: report_date
 diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
-index 6a4a7e7..f380fd2 100644
+index 6a4a7e7..0e8e89e 100644
 --- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
 +++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_leaks/schema.yml
 @@ -30,6 +30,43 @@ sources:
@@ -188,8 +185,8 @@ index 6a4a7e7..f380fd2 100644
 +              config:
 +                error_if: ">44"
 +              description: |-
-+                Hazardous leaks on mains are a subset of all leaks on mains, so for any report and
-+                leak cause they cannot exceed them. Known violations are confined to 2011-2014.
++                Hazardous leaks on mains are a subset of all leaks on mains, so for any report and leak
++                cause they cannot exceed them. Known violations are confined to 2011-2014.
 +          - expect_category_value_not_exceeding:
 +              arguments:
 +                group_by_columns:
@@ -203,20 +200,20 @@ index 6a4a7e7..f380fd2 100644
 +              config:
 +                error_if: ">58"
 +              description: |-
-+                Hazardous leaks on services cannot exceed all leaks on services for the same
-+                report and leak cause.
++                Hazardous leaks on services cannot exceed all leaks on services for the same report and
++                leak cause.
 +          - dbt_utils.expression_is_true:
 +              arguments:
 +                expression: operating_state = TRIM(operating_state)
 +              description: |-
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state
-+                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
-+                group-bys on state.
++                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
++                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
++                state.
          columns:
            - name: report_id
            - name: report_date
 diff --git a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
-index 1864500..d88ea2f 100644
+index 1864500..35e2eb5 100644
 --- a/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
 +++ b/dbt/models/pudl/phmsagas/_core_phmsagas__yearly_distribution_misc/schema.yml
 @@ -32,6 +32,30 @@ sources:
@@ -229,29 +226,29 @@ index 1864500..d88ea2f 100644
 +              config:
 +                error_if: ">21"
 +              description: |-
-+                Unaccounted-for gas is a fraction of gas received, so values above 1 (more than
-+                100% lost) or below -1 are not physically meaningful; most look like a percentage
-+                entered as a fraction or another unit error.
++                Unaccounted-for gas is a fraction of gas received, so values above 1 (more than 100%
++                lost) or below -1 are not physically meaningful; most look like a percentage entered as
++                a fraction or another unit error.
 +          - dbt_utils.expression_is_true:
 +              arguments:
 +                expression: services_efv_installed <= services_efv_in_system
 +              config:
 +                error_if: ">15"
 +              description: |-
-+                Excess flow valves installed during the year are also in the system at the end
-+                of the year, so the first cannot exceed the second.
++                Excess flow valves installed during the year are also in the system at the end of the
++                year, so the first cannot exceed the second.
 +          - dbt_utils.expression_is_true:
 +              arguments:
 +                expression: operating_state = TRIM(operating_state)
 +              description: |-
-+                operating_state must not carry padding. The raw 1994-1997 files pad every state
-+                code to 40 characters ("TX" followed by 38 spaces), which silently breaks joins and
-+                group-bys on state.
++                operating_state must not carry padding. The raw 1994-1997 files pad every state code to
++                40 characters ("TX" followed by 38 spaces), which silently breaks joins and group-bys on
++                state.
          columns:
            - name: report_date
            - name: report_id
 diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
-index a69e2f1..314e52b 100644
+index a69e2f1..8191982 100644
 --- a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
 +++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.yml
 @@ -19,6 +19,38 @@ sources:
@@ -272,8 +269,8 @@ index a69e2f1..314e52b 100644
 +              config:
 +                error_if: ">116"
 +              description: |-
-+                Miles of main summed over decades of installation (Part B4) must match the total
-+                miles of main reported by material (Part B1) for the same report.
++                Miles of main summed over decades of installation (Part B4) must match the total miles
++                of main reported by material (Part B1) for the same report.
 +          - expect_grouped_sum_matches_reference:
 +              arguments:
 +                join_columns:
@@ -286,10 +283,10 @@ index a69e2f1..314e52b 100644
 +                rtol: 0.01
 +                require_reference_match: true
 +              config:
-+                error_if: ">219"
++                error_if: ">215"
 +              description: |-
-+                Number of services summed over decades of installation (Part B4) must match the
-+                total number of services reported by material (Part B1) for the same report.
++                Number of services summed over decades of installation (Part B4) must match the total
++                number of services reported by material (Part B1) for the same report.
          columns:
            - name: report_id
            - name: report_date
@@ -505,7 +502,7 @@ index 3ce900a..3856500 100644
            - name: unaccounted_for_gas_fraction
              data_tests:
 diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
-index f95ee8d..2dfb66d 100644
+index f95ee8d..7b06c2a 100644
 --- a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
 +++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_distribution_by_install_decade/schema.human.yml
 @@ -7,6 +7,38 @@ sources:
@@ -540,7 +537,7 @@ index f95ee8d..2dfb66d 100644
 +                rtol: 0.01
 +                require_reference_match: true
 +              config:
-+                error_if: ">219"
++                error_if: ">215"
 +              description: |-
 +                Number of services summed over decades of installation (Part B4) must match the
 +                total number of services reported by material (Part B1) for the same report.
@@ -548,13 +545,22 @@ index f95ee8d..2dfb66d 100644
            - name: mains_miles
              data_tests:
 diff --git a/docs/release_notes.rst b/docs/release_notes.rst
-index 23cb640..4b79a94 100644
+index 84bff55..863367f 100644
 --- a/docs/release_notes.rst
 +++ b/docs/release_notes.rst
-@@ -100,10 +100,27 @@ New Data Tests & Validations
-   other, and list the mapping that is still unfinished. An integration test checks that
-   the working and mapped partitions are all in the raw archives. See :issue:`5289` and
-   :pr:`5724`.
+@@ -2,6 +2,36 @@
+ PUDL Release Notes
+ =======================================================================================
+ 
++.. _release-v2027.X.X:
++
++---------------------------------------------------------------------------------------
++v2027.X.X (2027-XX-XX)
++---------------------------------------------------------------------------------------
++
++New Data Tests & Validations
++^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++
 +* Added consistency and plausibility tests for the PHMSA gas distribution tables, which
 +  previously only had row-count, non-null, uniqueness and foreign key tests. Miles of
 +  main must agree between the by-material, by-install-decade and by-material-and-size
@@ -568,19 +574,19 @@ index 23cb640..4b79a94 100644
 +  known violations are tolerated with ``error_if`` thresholds and described in the
 +  Notable Irregularities section of the :doc:`PHMSA data source page
 +  <data_sources/phmsagas>`.
- 
- Bug Fixes & Data Cleaning
- ^^^^^^^^^^^^^^^^^^^^^^^^^
- 
++
++Bug Fixes & Data Cleaning
++^^^^^^^^^^^^^^^^^^^^^^^^^
++
 +* Stripped the padding from ``operating_state`` in the PHMSA gas distribution tables.
 +  Every state in the 1994-1997 data was padded to 40 characters (``"TX"`` followed by
 +  38 spaces), so grouping or joining those years by state silently failed.
 +
- * The previous plant-level column ``reporting_frequency_code`` was determined to be
-   reported at the level of the primary-key of each original EIA-923 tab, with some
-   plants reporting sub-plant data at more than one reporting frequency. We have made
+ .. _release-v2026.12.0:
+ 
+ ---------------------------------------------------------------------------------------
 diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
-index 572ed0d..cb8d575 100644
+index 572ed0d..d49d2db 100644
 --- a/docs/templates/phmsagas_child.rst.jinja
 +++ b/docs/templates/phmsagas_child.rst.jinja
 @@ -53,7 +53,72 @@ reading the Form Instructions from different years, linked above.
@@ -628,7 +634,7 @@ index 572ed0d..cb8d575 100644
 +  in 1993 the material-and-size total is about 71,000 miles larger nationally. They
 +  agree in every report from 2007 onward.
 +* Parts B1 and B4 disagree on miles of main for 116 reports, all from 2004-2012, and on
-+  the number of services for 219 reports, all but 9 of them from 2004-2012.
++  the number of services for 215 reports, all but 5 of them from 2004-2012.
 +* Within Part B1, the materials add up to the reported total in every report from 1984
 +  onward except 6 (miles of main) and 8 (services). One 1993 report (operator 7248, CO)
 +  gives a total of 20,343 miles but only 3 miles by material.
@@ -659,6 +665,3 @@ index 572ed0d..cb8d575 100644
 +material-and-size table, main sizes and service sizes share the ``main_size`` column,
 +and the size bins changed in 1984.
  {% endblock %}
--- 
-2.55.0.windows.3
-

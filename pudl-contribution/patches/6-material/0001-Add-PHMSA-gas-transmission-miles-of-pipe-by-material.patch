@@ -1,0 +1,357 @@
+From 4aae8f67e09d6ce3face2b2e37203cec77a8623d Mon Sep 17 00:00:00 2001
+From: Haidar Algifari <257399064+HaidarAlg@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 17:42:43 +0000
+Subject: [PATCH] Add PHMSA gas transmission miles of pipe by material
+
+Part D, from 2010, with a dbt test of the materials against the reported total.
+---
+ .../schema.yml                                | 38 ++++++++++++++
+ .../schema.human.yml                          | 25 ++++++++++
+ dbt/seeds/etl_full_row_counts.csv             | 16 ++++++
+ docs/release_notes.rst                        |  3 ++
+ docs/templates/phmsagas_child.rst.jinja       |  4 ++
+ src/pudl/metadata/enums.py                    |  1 +
+ src/pudl/metadata/fields.py                   | 19 +++++++
+ src/pudl/metadata/resources/phmsagas.py       | 49 +++++++++++++++++++
+ src/pudl/transform/phmsagas_transmission.py   | 28 +++++++++++
+ .../transform/phmsagas_transmission_test.py   | 18 +++++++
+ 10 files changed, 201 insertions(+)
+ create mode 100644 dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.yml
+ create mode 100644 dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.human.yml
+
+diff --git a/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.yml b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.yml
+new file mode 100644
+index 0000000..60166d2
+--- /dev/null
++++ b/dbt/models/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.yml
+@@ -0,0 +1,38 @@
++version: 2
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_material
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: material
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              description: |-
++                Miles by material must add up to the reported total for each report, state, location and
++                type of system.
++        columns:
++          - name: report_id
++          - name: report_date
++          - name: operator_id_phmsa
++          - name: commodity_group
++          - name: interstate_or_intrastate
++          - name: operating_state
++          - name: pipeline_location
++          - name: pipeline_system_type
++          - name: material
++          - name: miles
+diff --git a/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.human.yml b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.human.yml
+new file mode 100644
+index 0000000..c10b0eb
+--- /dev/null
++++ b/dbt/schema_inputs/pudl/phmsagas/core_phmsagas__yearly_transmission_miles_by_material/schema.human.yml
+@@ -0,0 +1,25 @@
++sources:
++  - name: pudl
++    tables:
++      - name: core_phmsagas__yearly_transmission_miles_by_material
++        data_tests:
++          - expect_columns_not_all_null
++          - check_row_counts_per_partition:
++              arguments:
++                partition_expr: EXTRACT(YEAR FROM report_date)
++          - subcomponents_sum_to_total:
++              arguments:
++                group_by_columns:
++                  - report_id
++                  - report_date
++                  - operator_id_phmsa
++                  - interstate_or_intrastate
++                  - operating_state
++                  - pipeline_location
++                  - pipeline_system_type
++                categorical_column: material
++                value_column: miles
++                total_label: total
++                tolerance: 1.0
++              description: |-
++                Miles by material must add up to the reported total for each report, state, location and type of system.
+diff --git a/dbt/seeds/etl_full_row_counts.csv b/dbt/seeds/etl_full_row_counts.csv
+index b007aa7..9c01d64 100644
+--- a/dbt/seeds/etl_full_row_counts.csv
++++ b/dbt/seeds/etl_full_row_counts.csv
+@@ -2788,6 +2788,22 @@ core_phmsagas__yearly_transmission_miles_by_class_location,2022,39484
+ core_phmsagas__yearly_transmission_miles_by_class_location,2023,39397
+ core_phmsagas__yearly_transmission_miles_by_class_location,2024,38881
+ core_phmsagas__yearly_transmission_miles_by_class_location,2025,31195
++core_phmsagas__yearly_transmission_miles_by_material,2010,800
++core_phmsagas__yearly_transmission_miles_by_material,2011,1600
++core_phmsagas__yearly_transmission_miles_by_material,2012,87700
++core_phmsagas__yearly_transmission_miles_by_material,2013,90650
++core_phmsagas__yearly_transmission_miles_by_material,2014,92650
++core_phmsagas__yearly_transmission_miles_by_material,2015,93200
++core_phmsagas__yearly_transmission_miles_by_material,2016,93450
++core_phmsagas__yearly_transmission_miles_by_material,2017,94400
++core_phmsagas__yearly_transmission_miles_by_material,2018,96600
++core_phmsagas__yearly_transmission_miles_by_material,2019,98200
++core_phmsagas__yearly_transmission_miles_by_material,2020,98450
++core_phmsagas__yearly_transmission_miles_by_material,2021,116520
++core_phmsagas__yearly_transmission_miles_by_material,2022,126120
++core_phmsagas__yearly_transmission_miles_by_material,2023,125340
++core_phmsagas__yearly_transmission_miles_by_material,2024,125460
++core_phmsagas__yearly_transmission_miles_by_material,2025,124260
+ core_phmsagas__yearly_transmission_miles_by_nps,1990,30730
+ core_phmsagas__yearly_transmission_miles_by_nps,1991,30166
+ core_phmsagas__yearly_transmission_miles_by_nps,1992,28371
+diff --git a/docs/release_notes.rst b/docs/release_notes.rst
+index 8a0b189..bb14056 100644
+--- a/docs/release_notes.rst
++++ b/docs/release_notes.rst
+@@ -20,6 +20,9 @@ New Data
+   from 2022), with dbt tests that check the sizes against the reported total.
+ * Added :ref:`core_phmsagas__yearly_transmission_miles_by_class_location`, miles of
+   gas transmission and gathering pipe by class location since 2001 (Part L).
++* Added :ref:`core_phmsagas__yearly_transmission_miles_by_material`, miles of gas
++  transmission and gathering pipe by material and corrosion protection since 2010
++  (Part D).
+ 
+ New Data Tests & Validations
+ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diff --git a/docs/templates/phmsagas_child.rst.jinja b/docs/templates/phmsagas_child.rst.jinja
+index 6395999..b3731b1 100644
+--- a/docs/templates/phmsagas_child.rst.jinja
++++ b/docs/templates/phmsagas_child.rst.jinja
+@@ -142,6 +142,10 @@ from 1990. Things to know:
+ * :ref:`core_phmsagas__yearly_transmission_miles_by_class_location` is reported since
+   2001. Class locations 1 to 4 describe the population density along the pipe, from
+   rural to dense urban (49 CFR 192.5).
++* :ref:`core_phmsagas__yearly_transmission_miles_by_material` comes from its own page
++  of the form from 2010, but that page is nearly empty for 2010 and 2011; per-report
++  miles by material from 1990 are on the summary page of the raw data, not yet in
++  PUDL.
+ 
+ Inconsistent categories
+ -----------------------
+diff --git a/src/pudl/metadata/enums.py b/src/pudl/metadata/enums.py
+index 893a64a..40d9a28 100644
+--- a/src/pudl/metadata/enums.py
++++ b/src/pudl/metadata/enums.py
+@@ -881,6 +881,7 @@ MATERIAL_TYPES_PHMSAGAS = [
+     "cast_iron",
+     "all_materials",
+     "total",
++    "composite",
+ ]
+ 
+ MAIN_PIPE_SIZES_PHMSAGAS = [
+diff --git a/src/pudl/metadata/fields.py b/src/pudl/metadata/fields.py
+index fd5b846..485e3dd 100644
+--- a/src/pudl/metadata/fields.py
++++ b/src/pudl/metadata/fields.py
+@@ -11023,6 +11023,25 @@ elements which should be overridden need to be specified.
+ """
+ 
+ FIELD_METADATA_BY_RESOURCE: dict[str, dict[str, Any]] = {
++    "core_phmsagas__yearly_transmission_miles_by_material": {
++        "material": {
++            "description": (
++                "The material of the gas transmission or gathering pipe, with steel split "
++                "by cathodic protection and coating, or total over all materials."
++            ),
++        },
++        "operating_state": {
++            "description": (
++                "Two-letter postal abbreviation for the state or territory the pipe is "
++                "in, an outer continental shelf region for offshore pipe (OCS_GULF, "
++                "OCS_PACIFIC, OCS_ATLANTIC), or before 2001 a space-separated list of "
++                "states."
++            ),
++        },
++        "miles": {
++            "description": "Miles of pipe at the end of the year.",
++        },
++    },
+     "core_phmsagas__yearly_transmission_miles_by_class_location": {
+         "operating_state": {
+             "description": (
+diff --git a/src/pudl/metadata/resources/phmsagas.py b/src/pudl/metadata/resources/phmsagas.py
+index 924875a..c4c361e 100644
+--- a/src/pudl/metadata/resources/phmsagas.py
++++ b/src/pudl/metadata/resources/phmsagas.py
+@@ -115,6 +115,7 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+                 # Gas transmission reports are numbered separately.
+                 "exclude": [
+                     "core_phmsagas__yearly_transmission_operators",
++                    "core_phmsagas__yearly_transmission_miles_by_material",
+                     "core_phmsagas__yearly_transmission_miles_by_class_location",
+                     "core_phmsagas__yearly_transmission_miles_by_nps",
+                 ],
+@@ -384,6 +385,54 @@ RESOURCE_METADATA: dict[str, dict[str, Any]] = {
+         "field_namespace": "phmsagas",
+         "etl_group": "phmsagas",
+     },
++    "core_phmsagas__yearly_transmission_miles_by_material": {
++        "description": {
++            "additional_summary_text": (
++                "miles of gas transmission and gathering pipe by material and corrosion protection."
++            ),
++            "additional_source_text": "(Part D - Miles of Pipe by Material and Corrosion Prevention Status)",
++            "usage_warnings": [
++                {
++                    "type": "custom",
++                    "description": (
++                        "The rows labelled total are the operator's reported total over "
++                        "the other categories of the same location and type of system. "
++                        "Leave them out when summing."
++                    ),
++                },
++            ],
++            "additional_details_text": (
++                "Each report covers one operator, commodity group and interstate or intrastate system; the miles are broken down by state, onshore or offshore, and by type of system: transmission, or gathering (split into types A, B and C on the 2022 and later forms). Reported on its own page of the form since 2010."
++            ),
++        },
++        "schema": {
++            "fields": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "commodity_group",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "material",
++                "miles",
++            ],
++            "primary_key": [
++                "report_id",
++                "report_date",
++                "operator_id_phmsa",
++                "interstate_or_intrastate",
++                "operating_state",
++                "pipeline_location",
++                "pipeline_system_type",
++                "material",
++            ],
++        },
++        "sources": ["phmsagas"],
++        "field_namespace": "phmsagas",
++        "etl_group": "phmsagas",
++    },
+     "core_phmsagas__yearly_transmission_miles_by_class_location": {
+         "description": {
+             "additional_summary_text": (
+diff --git a/src/pudl/transform/phmsagas_transmission.py b/src/pudl/transform/phmsagas_transmission.py
+index a125966..59c11f0 100644
+--- a/src/pudl/transform/phmsagas_transmission.py
++++ b/src/pudl/transform/phmsagas_transmission.py
+@@ -10,6 +10,8 @@ of the report broken down by state. PUDL extracts 14 pages of these reports
+   pipe by onshore or offshore location, type of system and nominal pipe size.
+ * :func:`core_phmsagas__yearly_transmission_miles_by_class_location` (Part L): miles
+   of pipe by onshore or offshore location, type of system and class location.
++* :func:`core_phmsagas__yearly_transmission_miles_by_material` (Part D): miles of
++  pipe by onshore or offshore location, type of system and material.
+ 
+ The raw pages are wide, with one column per combination of location, system and
+ category, e.g. ``onshore_type_a_gathering_pipe_plastic_miles``. Each table is melted
+@@ -81,6 +83,11 @@ LOCATION = r"(?P<location>onshore|offshore|total)"
+ GATHERING_TYPE = r"(?:(?P<gathering_type>type_[abc])_)?"
+ SYSTEM = r"(?P<system>transmission|gathering|total)"
+ 
++MATERIAL_PATTERN = (
++    rf"^{LOCATION}_{GATHERING_TYPE}{SYSTEM}_pipe_"
++    r"(?P<category>steel_cathodically_(?:un)?protected_(?:bare|coated)"
++    r"|cast_iron|wrought_iron|plastic|composite|other|total)_miles$"
++)
+ CLASS_LOCATION_PATTERN = (
+     rf"^(?:(?P<location>onshore|offshore)_)?{GATHERING_TYPE}{SYSTEM}_pipe_"
+     r"(?P<category>class_[1-4]|class_total)_miles$"
+@@ -90,6 +97,12 @@ NPS_PATTERN = (
+     r"(?P<category>unknown_size|nps_\d+(?:_or_less|_to_\d+|_and_over)?"
+     r"|other_size_total|other_size|total)_miles$"
+ )
++MATERIALS = {
++    "steel_cathodically_protected_bare": "cathodically_protected_steel_bare",
++    "steel_cathodically_protected_coated": "cathodically_protected_steel_coated",
++    "steel_cathodically_unprotected_bare": "unprotected_steel_bare",
++    "steel_cathodically_unprotected_coated": "unprotected_steel_coated",
++}
+ 
+ 
+ def clean_report_columns(raw: pd.DataFrame) -> pd.DataFrame:
+@@ -296,6 +309,21 @@ def core_phmsagas__yearly_transmission_operators(
+     return out.convert_dtypes()
+ 
+ 
++@asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
++def core_phmsagas__yearly_transmission_miles_by_material(
++    raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_material: pd.DataFrame,
++) -> pd.DataFrame:
++    """Miles of transmission and gathering pipe by material (Part D)."""
++    long = melt_quantities(
++        _report_frame(
++            raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_material
++        ),
++        MATERIAL_PATTERN,
++        "miles",
++    )
++    return tidy_miles(long, "material", MATERIALS)
++
++
+ @asset(io_manager_key="parquet_io_manager", compute_kind="pandas")
+ def core_phmsagas__yearly_transmission_miles_by_class_location(
+     raw_phmsagas__yearly_transmission_gathering_pipe_miles_by_class_location: pd.DataFrame,
+diff --git a/tests/unit/transform/phmsagas_transmission_test.py b/tests/unit/transform/phmsagas_transmission_test.py
+index abbd214..4051cf2 100644
+--- a/tests/unit/transform/phmsagas_transmission_test.py
++++ b/tests/unit/transform/phmsagas_transmission_test.py
+@@ -7,6 +7,7 @@ import pandas as pd
+ from pudl.transform.phmsagas_transmission import (
+     clean_report_columns,
+     core_phmsagas__yearly_transmission_miles_by_class_location,
++    core_phmsagas__yearly_transmission_miles_by_material,
+     core_phmsagas__yearly_transmission_miles_by_nps,
+     core_phmsagas__yearly_transmission_operators,
+ )
+@@ -37,6 +38,23 @@ def test_clean_report_columns():
+     assert row["operating_state"] == "TX"
+ 
+ 
++def test_miles_by_material():
++    """Steel materials take the names used for distribution pipe."""
++    raw = _report(
++        onshore_transmission_pipe_steel_cathodically_protected_coated_miles=90.0,
++        onshore_transmission_pipe_steel_cathodically_unprotected_bare_miles=10.0,
++        onshore_transmission_pipe_total_miles=100.0,
++        total_total_pipe_total_miles=100.0,
++        transmission_pipe_other_materials_description="fiberglass",
++    )
++    out = cast(pd.DataFrame, core_phmsagas__yearly_transmission_miles_by_material(raw))
++    assert dict(zip(out.material, out.miles, strict=True)) == {
++        "cathodically_protected_steel_coated": 90.0,
++        "unprotected_steel_bare": 10.0,
++        "total": 100.0,
++    }
++
++
+ def test_miles_by_class_location():
+     """Columns without an onshore or offshore prefix add the two up and are dropped."""
+     raw = _report(

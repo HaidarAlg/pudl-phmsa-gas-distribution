@@ -55,24 +55,36 @@ per-material results and uncertainty analysis. On PUDL's 2017 data it gives **0.
 
 ## The contribution to PUDL
 
-The tests, the transform changes, the transmission tables and the documentation are on the branch
-[`phmsagas-distribution-dbt-tests`](https://github.com/HaidarAlg/pudl/tree/phmsagas-distribution-dbt-tests)
-of my PUDL fork. [`pudl-contribution/`](pudl-contribution) holds the same commits as
-patches, the new generic tests and their unit tests, and the pull request description.
+The contribution was first opened as one pull request,
+[catalyst-cooperative/pudl#5834](https://github.com/catalyst-cooperative/pudl/pull/5834).
+At the maintainers' request it was split into eight stacked pull requests: one for the
+distribution tests, one for the duplicate removal, and one per new transmission table.
+Each is a branch of [my PUDL fork](https://github.com/HaidarAlg/pudl), and each PR targets
+PUDL's `main`; a stacked PR shows the commits of the PRs below it until they merge.
 
-| Commit | What |
-|---|---|
-| Add four generic dbt tests | `expect_grouped_sum_matches_reference`, `expect_no_duplicate_value_records`, `expect_no_single_period_spikes`, `expect_category_value_not_exceeding`, each with a dbt unit test |
-| Strip padding from `operating_state` | transform fix and unit test |
-| Add consistency tests for PHMSA gas distribution tables | 16 tests on six tables, Notable Irregularities on the PHMSA data source page, release notes |
-| Drop PHMSA distribution reports that duplicate a later filing | keep the latest filing of each duplicated report (674 dropped), with updated row counts, thresholds and docs |
-| Add PHMSA gas transmission and gathering tables | six tables from 1990, with metadata, unit tests, dbt tests and docs |
-| Pass PUDL's pull-request checks | spellchecker, docs line length, type checks in the unit tests, row-count sort order, and not-null checks limited to the years each transmission operator column is reported |
+| PR | Branch | Stacked on | What |
+|---|---|---|---|
+| [#5836](https://github.com/catalyst-cooperative/pudl/pull/5836) | `phmsagas-distribution-tests` | `main` | four generic dbt tests (`expect_grouped_sum_matches_reference`, `expect_no_duplicate_value_records`, `expect_no_single_period_spikes`, `expect_category_value_not_exceeding`), the `operating_state` padding fix, 16 tests on six distribution tables, Notable Irregularities on the PHMSA data source page |
+| [#5837](https://github.com/catalyst-cooperative/pudl/pull/5837) | `phmsagas-drop-duplicate-reports` | [#5836](https://github.com/catalyst-cooperative/pudl/pull/5836) | keep the latest filing of each duplicated distribution report (674 dropped), with updated row counts, thresholds and docs |
+| [#5838](https://github.com/catalyst-cooperative/pudl/pull/5838) | `phmsagas-transmission-operators` | [#5836](https://github.com/catalyst-cooperative/pudl/pull/5836) | transmission reports and operators (Part A) and the cleaning the other tables share |
+| [#5839](https://github.com/catalyst-cooperative/pudl/pull/5839) | `phmsagas-transmission-miles-by-nps` | [#5838](https://github.com/catalyst-cooperative/pudl/pull/5838) | miles of pipe by nominal pipe size (Parts H and I) |
+| [#5840](https://github.com/catalyst-cooperative/pudl/pull/5840) | `phmsagas-transmission-miles-by-class-location` | [#5839](https://github.com/catalyst-cooperative/pudl/pull/5839) | miles of pipe by class location (Part L) |
+| [#5841](https://github.com/catalyst-cooperative/pudl/pull/5841) | `phmsagas-transmission-miles-by-material` | [#5840](https://github.com/catalyst-cooperative/pudl/pull/5840) | miles of pipe by material (Part D) |
+| [#5842](https://github.com/catalyst-cooperative/pudl/pull/5842) | `phmsagas-transmission-miles-by-install-decade` | [#5841](https://github.com/catalyst-cooperative/pudl/pull/5841) | miles of pipe by decade installed (Part J), checked against the three tables above |
+| [#5843](https://github.com/catalyst-cooperative/pudl/pull/5843) | `phmsagas-transmission-leaks` | [#5842](https://github.com/catalyst-cooperative/pudl/pull/5842) | leaks and failures by cause (Part M1) |
 
-Checks run on GitHub Actions (Linux) on the fork: the pre-commit hooks, Pyrefly, Dagster
-definitions, the lockfile, the docs check and full docs build, `pytest-unit`,
-`pytest-integration` and `pytest-pipeline` (the fast ETL with every table's dbt validation),
-plus the full PHMSA ETL for all years with dbt validation of the PHMSA tables.
+[`pudl-contribution/`](pudl-contribution) holds each PR's commits as a patch series
+(`patches/<n>-<pr>/`), its description (`prs/<pr>.md`, title on the first line), and the
+new generic tests and their unit tests.
+
+Each branch was checked on GitHub Actions (Linux) on the fork: the pre-commit hooks,
+Pyrefly, Dagster definitions, the lockfile, the docs check and full docs build,
+`pytest-unit` and `pytest-integration`. The tests, duplicate-removal and leaks branches
+(the last includes all six transmission tables) also ran `pytest-pipeline` (the fast ETL
+with every table's dbt validation) and the full PHMSA ETL for all years with dbt
+validation of the PHMSA tables, after which regenerating the dbt schemas and row counts
+changes nothing. The split was checked against PUDL's PHMSA archive of 9 December 2026,
+which revised some 2023-2025 filings; the known-case counts in the PRs come from it.
 
 ## Repository layout
 
@@ -87,7 +99,7 @@ analysis/
   make_figures.py                draws figures/*.png
   results/                       result tables, including dbt_findings.csv
 figures/                         figures used in REPORT.md
-pudl-contribution/               patches, new dbt tests and PR description
+pudl-contribution/               patches, new dbt tests and PR descriptions
 scripts/
   download_pudl_phmsa.py         downloads the eight PHMSA tables from PUDL's nightly build
   make_trimmed_parquet.py        copies them with operating_state trimmed (the fix)
@@ -109,7 +121,8 @@ python analysis/run_weller_model.py data/parquet   # -> analysis/results/weller_
 python analysis/make_figures.py                    # -> figures
 ```
 
-The dbt tests need a checkout of the contribution branch:
+The dbt tests need a checkout of the combined contribution branch (the version of
+[#5834](https://github.com/catalyst-cooperative/pudl/pull/5834), before the split):
 
 ```bash
 git clone --depth 1 -b phmsagas-distribution-dbt-tests https://github.com/HaidarAlg/pudl.git
@@ -119,9 +132,9 @@ python scripts/summarize_dbt_runs.py
 ```
 
 The transmission summaries need the new tables, which PUDL only builds on the contribution
-branch until it is merged: run that branch's ETL (`pixi run dg launch --assets
-"group:raw_phmsagas or group:core_phmsagas"`) and point
-`python analysis/transmission_summary.py $PUDL_OUTPUT/parquet` at its output.
+branches until they are merged. Run the ETL of `phmsagas-transmission-leaks`, which has
+all six (`pixi run dg launch --assets "group:raw_phmsagas or group:core_phmsagas"`), and
+point `python analysis/transmission_summary.py $PUDL_OUTPUT/parquet` at its output.
 
 The committed results come from the PUDL nightly build of 8 December 2026. The nightly
 build is refreshed daily, so a later download can give slightly different numbers.
