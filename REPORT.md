@@ -25,34 +25,36 @@ tests on mock data ([`pudl-contribution/dbt`](pudl-contribution/dbt)):
 
 ### What they found
 
-Failing groups on the nightly data, and after the transform fix
-([`dbt_findings.csv`](analysis/results/dbt_findings.csv)):
+Failing groups on the nightly data, on the same data with the padded states trimmed, and
+on the tables built by the contribution branch's own ETL, which also drops duplicate
+reports ([`dbt_findings.csv`](analysis/results/dbt_findings.csv)):
 
-| Rule | Table | Failing | After fix | Years |
-|---|---|---:|---:|---|
-| Materials add up to the total (miles of main) | `_by_material` | 6 | 6 | 1993-2008 |
-| Materials add up to the total (services) | `_by_material` | 8 | 8 | 1998-2009 |
-| No report kept twice | `_by_material` | 793 | 793 | mostly 1978-1981, 1997 |
-| No one-year spike in an operator's miles | `_by_material` | 2 | 2 | 2007, 2012 |
-| Decade totals match material totals, miles (B4 vs B1) | `by_install_decade` | 116 | 116 | 2004-2012 |
-| Decade totals match material totals, services (B4 vs B1) | `by_install_decade` | 219 | 219 | 2004-2012, 2022-2025 |
-| Material-and-size total matches material total (B3 vs B1) | `_by_material_and_size` | 1,435 | 1,435 | 1984-2006 |
-| Hazardous leaks do not exceed all leaks (mains) | `_leaks` | 44 | 44 | 2011-2014 |
-| Hazardous leaks do not exceed all leaks (services) | `_leaks` | 58 | 58 | 2011-2014 |
-| Unaccounted-for gas fraction between -1 and 1 | `_misc` | 21 | 21 | 1970-2012 |
-| EFVs installed do not exceed EFVs in the system | `_misc` | 15 | 15 | 2010-2014 |
-| `operating_state` has no padding | 5 tables | 921,922 rows | 0 | 1994-1997 |
+| Rule | Table | Nightly | States trimmed | Branch ETL | Years |
+|---|---|---:|---:|---:|---|
+| Materials add up to the total (miles of main) | `_by_material` | 6 | 6 | 5 | 1993-2008 |
+| Materials add up to the total (services) | `_by_material` | 8 | 8 | 8 | 1998-2009 |
+| No report kept twice | `_by_material` | 793 | 793 | 176 | mostly 1978-1981, 1997 |
+| No one-year spike in an operator's miles | `_by_material` | 2 | 2 | 2 | 2007, 2012 |
+| Decade totals match material totals, miles (B4 vs B1) | `by_install_decade` | 116 | 116 | 110 | 2004-2012 |
+| Decade totals match material totals, services (B4 vs B1) | `by_install_decade` | 219 | 219 | 214 | 2004-2012, 2022-2025 |
+| Material-and-size total matches material total (B3 vs B1) | `_by_material_and_size` | 1,435 | 1,435 | 1,424 | 1984-2006 |
+| Hazardous leaks do not exceed all leaks (mains) | `_leaks` | 44 | 44 | 44 | 2011-2014 |
+| Hazardous leaks do not exceed all leaks (services) | `_leaks` | 58 | 58 | 58 | 2011-2014 |
+| Unaccounted-for gas fraction between -1 and 1 | `_misc` | 21 | 21 | 21 | 1970-2012 |
+| EFVs installed do not exceed EFVs in the system | `_misc` | 15 | 15 | 15 | 2010-2014 |
+| `operating_state` has no padding | 5 tables | 921,922 rows | 0 | 0 | 1994-1997 |
 
-The known cases are tolerated with `error_if` thresholds at exactly these counts, so the
-build fails as soon as a new case appears. The most important findings:
+The known cases are tolerated with `error_if` thresholds at exactly the branch ETL's
+counts, so the build fails as soon as a new case appears. The most important findings:
 
 * **Duplicate reports.** The same operator, state and year appear under two report ids with
   identical miles and services, usually an initial and a supplemental filing. In 1997 they
-  add about 51,000 miles, which is why national miles of main jump from about 1,002,000 in
-  1996 to 1,075,000 in 1997 and fall back to 1,022,000 in 1998.
+  added about 51,000 miles, which is why national miles of main jumped from about 1,002,000
+  in 1996 to 1,075,000 in 1997 and fell back to 1,022,000 in 1998. The transform now drops
+  them (section 1.1).
 * **Parts of the form that disagree.** Miles of main are reported three times (by
   material, by material and size, by decade). Parts B1 and B3 disagree for 1,435 reports in
-  1984-2006; in 1993 the size table carries about 71,000 more miles nationally. One 1993
+  1984-2006 (1,424 after the duplicates are dropped); in 1993 the size table carries about 71,000 more miles nationally. One 1993
   report gives a total of 20,343 miles but only 3 miles by material. On miles of main, all
   three parts agree in every report from 2013 on.
 * **Padded state codes.** Every state in the 1994-1997 raw files is padded to 40
@@ -63,6 +65,75 @@ build fails as soon as a new case appears. The most important findings:
   not the report year; `commodity` is cleaned in one table and raw in the others.
 
 All of these are now described in the Notable Irregularities section of PUDL's PHMSA page.
+
+### 1.1 Removing the duplicate reports
+
+Documenting the duplicates leaves every user to deal with them, so the transform now
+decides which copy to keep (`_drop_duplicate_reports` in PUDL's
+`pudl.transform.phmsagas`):
+
+* **What counts as a duplicate.** Reports from the same operator, state and year with
+  exactly the same total miles of main and number of services (and some mains). A second,
+  different system with identical totals to the mile and the service is implausible. Of the
+  793 such sets, only 285 are identical in every reported quantity; the rest differ in the
+  details (the size breakdown in 358, leaks in 187, the material split in 166), which is what
+  a corrected resubmission looks like.
+* **Which copy to keep.** The most recently filed: the later of the filing and correction
+  dates, then the higher report id. Before 1984 no filing dates were recorded; where both
+  copies have different dates, the higher id was filed later in 57 of 72 cases.
+* **Operator id 0.** PHMSA's placeholder for an unidentified operator pools many operators,
+  so for it a report is only dropped when its whole contents are identical.
+
+PUDL's ETL drops 674 reports. 1997 national miles of main fall from 1,074,562 to 1,023,432,
+exactly the total the reproduction in section 2 computes by removing the same duplicates in
+SQL. The 176 remaining flagged sets are all operator-0 reports whose details differ. The
+choice changes PUDL's published numbers, so it is the main point to argue with the
+maintainers in the pull request.
+
+### 1.2 Gas transmission and gathering tables
+
+PUDL extracted the transmission and gathering annual report (Form F 7100.2-1) but did not
+transform it. The branch adds six tables from 1990
+(`pudl.transform.phmsagas_transmission`):
+
+| Table | Form part | Years |
+|---|---|---|
+| `core_phmsagas__yearly_transmission_operators` | A | 1990- |
+| `core_phmsagas__yearly_transmission_miles_by_install_decade` | J | 2001- |
+| `core_phmsagas__yearly_transmission_miles_by_material` | D | 2010- (sparse in 2010-2011) |
+| `core_phmsagas__yearly_transmission_miles_by_class_location` | L | 2001- |
+| `core_phmsagas__yearly_transmission_miles_by_nps` | H, I | 1990- |
+| `core_phmsagas__yearly_transmission_leaks` | M1 | 1990- |
+
+Each raw page has one column per location, type of system and category, e.g.
+`onshore_type_a_gathering_pipe_plastic_miles`. One regular expression per page names the
+parts, and the tables keep onshore and offshore, transmission and gathering (types A, B and
+C from 2022) apart, with each category's reported total kept for checking. Getting them
+right needed:
+
+* **Keys.** From 2010 a report is split into interstate and intrastate parts, and in
+  1990-1993 some report ids are shared by two operators, so each table is keyed on report,
+  operator, part and state.
+* **States.** Reported as names ("NEW YORK"), codes or, offshore, outer continental shelf
+  regions, including the Gulf's 2025 rename ("OCS-GULF OF AMERICA"), all mapped to codes.
+* **Years.** 1995-1997 report years are two digits.
+
+dbt tests check each breakdown against its reported total and the four mileage breakdowns
+against each other. They find the same kind of disagreement as in distribution: decade
+totals differ from class-location totals for 369 report parts, from pipe-size totals for
+120 and from material totals for 12, and leaks by cause miss the reported total for 88.
+
+What the new tables show for 2025 ([`transmission_*.csv`](analysis/results)):
+
+![Transmission pipe by decade installed](figures/transmission_by_decade.png)
+
+* About 300,000 miles of transmission pipe, a figure stable since 2002. Over half (52%) was
+  installed before 1970, and 43% in the 1950s and 1960s alone.
+* 79% of it runs through class 1 (rural) locations and 0.3% through class 4 (dense urban).
+* Type C gathering lines, the rural gathering pipe regulated since PHMSA's 2021 gathering
+  rule and reported from 2022, add about 95,000 miles, a third of the transmission system.
+* Equipment causes 60% of the leaks on transmission pipe repaired in 2021-2025, external
+  corrosion 13% and construction 9%.
 
 ## 2. Reproducing Weller et al. (2020)
 

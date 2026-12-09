@@ -1,8 +1,8 @@
 # PHMSA gas distribution data in PUDL: data tests and a Weller et al. (2020) reproduction
 
-SQL data-quality tests for the PHMSA gas distribution tables in
+SQL data-quality tests and new tables for the PHMSA gas pipeline data in
 [PUDL](https://github.com/catalyst-cooperative/pudl) (Catalyst Cooperative's open energy
-database), and a SQL reproduction of the pipeline-mileage side of
+database), and a reproduction of the pipeline-mileage side of
 
 > Weller, Z. D., Hamburg, S. P. & von Fischer, J. C. (2020). A National Estimate of Methane
 > Leakage from Pipeline Mains in Natural Gas Local Distribution Systems. *Environmental
@@ -24,6 +24,14 @@ and that no report is counted twice. They found:
   mileage spikes;
 * every `operating_state` from 1994-1997 padded to 40 characters, which I fixed in PUDL's
   transform.
+
+**Duplicate reports removed.** PUDL's transform now keeps only the latest filing of each
+report kept twice, dropping 674 reports; 1997 national miles of main fall by about 51,000.
+
+**Transmission and gathering tables.** Six new PUDL tables from the gas transmission and
+gathering annual report (Form F 7100.2-1), 1990-2025: reports, miles of pipe by decade
+installed, material, class location and pipe size, and leaks by cause. About 300,000 miles
+of transmission pipe, over half of it installed before 1970.
 
 **Reproduction.** With the paper's 2017 factors, PUDL's data gives **0.702 Tg CH4/yr** from
 distribution mains, against the paper's 0.69 Tg/yr; 2017 miles of main match the paper's
@@ -47,9 +55,9 @@ per-material results and uncertainty analysis. On PUDL's 2017 data it gives **0.
 
 ## The contribution to PUDL
 
-The tests, the transform fix and the documentation are on the branch
+The tests, the transform changes, the transmission tables and the documentation are on the branch
 [`phmsagas-distribution-dbt-tests`](https://github.com/HaidarAlg/pudl/tree/phmsagas-distribution-dbt-tests)
-of my PUDL fork. [`pudl-contribution/`](pudl-contribution) holds the same three commits as
+of my PUDL fork. [`pudl-contribution/`](pudl-contribution) holds the same commits as
 patches, the new generic tests and their unit tests, and the pull request description.
 
 | Commit | What |
@@ -57,6 +65,8 @@ patches, the new generic tests and their unit tests, and the pull request descri
 | Add four generic dbt tests | `expect_grouped_sum_matches_reference`, `expect_no_duplicate_value_records`, `expect_no_single_period_spikes`, `expect_category_value_not_exceeding`, each with a dbt unit test |
 | Strip padding from `operating_state` | transform fix and unit test |
 | Add consistency tests for PHMSA gas distribution tables | 16 tests on six tables, Notable Irregularities on the PHMSA data source page, release notes |
+| Drop PHMSA distribution reports that duplicate a later filing | keep the latest filing of each duplicated report (674 dropped), with updated row counts, thresholds and docs |
+| Add PHMSA gas transmission and gathering tables | six tables from 1990, with metadata, unit tests, dbt tests and docs |
 
 ## Repository layout
 
@@ -67,6 +77,7 @@ analysis/
   weller_model.py                the paper's age-by-material Bayesian model
   weller_model_activity.sql      PUDL's material and decade margins for the model
   run_weller_model.py            validates the model against the paper, then runs it on PUDL
+  transmission_summary.py        national summaries of the new transmission tables
   make_figures.py                draws figures/*.png
   results/                       result tables, including dbt_findings.csv
 figures/                         figures used in REPORT.md
@@ -100,6 +111,11 @@ python scripts/make_trimmed_parquet.py
 bash scripts/run_dbt_phmsa.sh pudl
 python scripts/summarize_dbt_runs.py
 ```
+
+The transmission summaries need the new tables, which PUDL only builds on the contribution
+branch until it is merged: run that branch's ETL (`pixi run dg launch --assets
+"group:raw_phmsagas or group:core_phmsagas"`) and point
+`python analysis/transmission_summary.py $PUDL_OUTPUT/parquet` at its output.
 
 The committed results come from the PUDL nightly build of 8 December 2026. The nightly
 build is refreshed daily, so a later download can give slightly different numbers.
